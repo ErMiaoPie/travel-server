@@ -1,0 +1,21 @@
+# 生产环境：SPRING_PROFILES_ACTIVE=prod
+spring:
+  datasource:
+    # 生产必须显式提供环境变量，避免误连本地默认库
+    url: "${DB_URL}"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+
+server:
+  # 仅监听本机，由 nginx 反向代理对外
+  address: 127.0.0.1
+
+logging:
+  level:
+    root: INFO
+    ermiao.travelserver: INFO
+
+management:
+  endpoint:
+    health:
+      show-details: never

@@ -1,6 +1,7 @@
 package ermiao.travelserver.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import ermiao.travelserver.config.LlmProperties;
 import ermiao.travelserver.entity.StreamChunk;
 import ermiao.travelserver.entity.StreamDone;
 import ermiao.travelserver.entity.StreamError;
@@ -8,9 +9,9 @@ import ermiao.travelserver.entity.TravelRecommend;
 import ermiao.travelserver.utils.LLMUtils;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -21,22 +22,12 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 @Service
+@RequiredArgsConstructor
 public class TravelService {
 
     private static final Logger log = LoggerFactory.getLogger(TravelService.class);
 
-    @Value("${llm.api-key}")
-    private String apiKey;
-    @Value("${llm.base-url}")
-    private String baseUrl;
-    @Value("${llm.model}")
-    private String model;
-    /** SSE 超时，0 表示不超时（长时间生成不会被截断），由心跳保活 + 取消机制兜底 */
-    @Value("${llm.stream-timeout-ms:0}")
-    private long streamTimeoutMs;
-    /** SSE 心跳间隔，防止客户端/代理把空闲连接判死 */
-    @Value("${llm.heartbeat-ms:15000}")
-    private long heartbeatMs;
+    private final LlmProperties llmProperties;
 
     private LLMUtils llmUtils;
     private ObjectMapper objectMapper;
@@ -55,7 +46,7 @@ public class TravelService {
 
     @PostConstruct
     public void init() {
-        llmUtils = new LLMUtils(apiKey, baseUrl, model);
+        llmUtils = new LLMUtils(llmProperties.getApiKey(), llmProperties.getBaseUrl(), llmProperties.getModel());
         objectMapper = new ObjectMapper();
     }
 
@@ -80,12 +71,12 @@ public class TravelService {
     }
 
     public SseEmitter chat(String message) {
-        SseEmitter emitter = new SseEmitter(streamTimeoutMs);
+        SseEmitter emitter = new SseEmitter(llmProperties.getStreamTimeoutMs());
         LLMUtils.StreamSession session = new LLMUtils.StreamSession();
 
         // SSE 超时时取消上游 LLM 调用，避免客户端已断开而模型继续空跑
         emitter.onTimeout(() -> {
-            log.warn("SSE 超时（{}ms），取消上游 LLM 调用", streamTimeoutMs);
+            log.warn("SSE 超时（{}ms），取消上游 LLM 调用", llmProperties.getStreamTimeoutMs());
             session.cancel();
             emitter.complete();
         });
@@ -125,6 +116,7 @@ public class TravelService {
     }
 
     private ScheduledFuture<?> startHeartbeat(SseEmitter emitter, LLMUtils.StreamSession session) {
+        long heartbeatMs = llmProperties.getHeartbeatMs();
         if (heartbeatMs <= 0) {
             return null;
         }

@@ -42,11 +42,15 @@ travel-server/
 │   ├── controller/      # 接口层
 │   ├── service/         # 业务逻辑（SSE、LLM 编排）
 │   ├── entity/          # 请求/响应对象
-│   ├── config/          # Spring Security 等配置
+│   ├── config/          # Security / CORS / LLM 配置属性
+│   ├── filter/          # traceId、请求日志等过滤器
 │   ├── common/          # 统一返回、全局异常
 │   └── utils/           # LLM 调用工具
 ├── src/main/resources/
-│   └── application.yaml # 主配置（密钥走环境变量 / local profile）
+│   ├── application.yaml        # 公共配置
+│   ├── application-dev.yaml    # 开发环境
+│   ├── application-prod.yaml   # 生产环境
+│   └── logback-spring.xml      # 控制台 + 滚动文件日志
 ├── travel-web/          # Vue 3 + Vite 前端
 ├── deploy/              # nginx 分离部署配置与说明
 ├── application-example.yaml  # 本地配置模板
@@ -92,12 +96,20 @@ npm run dev
 | `DB_PASSWORD` | 数据库密码 | 空 |
 | `SPRING_PROFILES_ACTIVE` | 激活的配置 profile（生产建议 `prod`） | `local` |
 
+配置 profile：
+
+- `local`（默认）：个人本地开发，密钥/数据库密码放在根目录 `application-local.yaml`（已 gitignore）
+- `dev`：开发环境，业务包 DEBUG 日志、health 展示详情
+- `prod`：生产环境，数据库配置强制从环境变量读取，仅监听 `127.0.0.1`
+
 ## 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/travel/recommend` | 根据城市 / 天数 / 预算生成行程 |
 | POST | `/api/travel/chat` | SSE 流式 AI 对话 |
+| GET | `/actuator/health` | 健康检查 |
+| GET | `/actuator/info` | 应用信息 |
 
 请求示例：
 
@@ -110,6 +122,12 @@ curl -N -X POST http://127.0.0.1:8080/api/travel/chat \
   -H "Content-Type: application/json" \
   -d '{"message":"帮我规划一个杭州三日游"}'
 ```
+
+## 日志与追踪
+
+- 日志同时输出到控制台和 `logs/travel-server.log`，按天 + 50MB 滚动，保留 14 天
+- 每个请求自动生成 `traceId`（或复用请求头 `X-Trace-Id`），写入 MDC 并随响应头返回
+- 请求日志格式：`method path -> status (cost ms)`
 
 ## 部署
 

@@ -1,0 +1,9 @@
+# 开发环境（可提交，不含密钥）：SPRING_PROFILES_ACTIVE=dev
+logging:
+  level:
+    ermiao.travelserver: DEBUG
+
+management:
+  endpoint:
+    health:
+      show-details: always

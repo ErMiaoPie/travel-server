@@ -50,12 +50,12 @@
 
 ### 配置
 
-- [ ] `application.yaml` 拆分为 `application.yaml` + `application-dev/local/prod.yaml`
-- [ ] 新建 `config/LlmProperties`，用 `@ConfigurationProperties(prefix = "llm")` 替代散落的 `@Value`
-- [ ] 补 CORS 配置（现在完全依赖 Vite 代理 `travel-web/vite.config.js:4-10`）
-- [ ] 补 `spring-boot-starter-actuator`，开放 health / info
-- [ ] 新增 `logback-spring.xml`：控制台 + 滚动文件日志
-- [ ] 新增 MDC traceId 过滤器 + 请求日志（method、path、耗时、状态码）
+- [x] `application.yaml` 拆分为 `application.yaml` + `application-dev/local/prod.yaml`
+- [x] 新建 `config/LlmProperties`，用 `@ConfigurationProperties(prefix = "llm")` 替代散落的 `@Value`
+- [x] 补 CORS 配置（现在完全依赖 Vite 代理 `travel-web/vite.config.js:4-10`）
+- [x] 补 `spring-boot-starter-actuator`，开放 health / info
+- [x] 新增 `logback-spring.xml`：控制台 + 滚动文件日志
+- [x] 新增 MDC traceId 过滤器 + 请求日志（method、path、耗时、状态码）
 
 ### API 文档
 
