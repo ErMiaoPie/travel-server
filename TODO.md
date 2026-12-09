@@ -59,9 +59,9 @@
 
 ### API 文档
 
-- [ ] 接入 springdoc-openapi（或 knife4j，按 Boot 版本选择兼容版本）
-- [ ] 给现有 3 个接口补 OpenAPI 注解
-- [ ] 确认 Swagger UI 可访问
+- [x] 接入 springdoc-openapi（2.8.17，兼容 Spring Boot 3.5）
+- [x] 给现有 2 个业务接口补 OpenAPI 注解
+- [x] 确认 Swagger UI 可访问（prod profile 默认关闭）
 
 ---
 

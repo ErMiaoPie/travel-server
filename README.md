@@ -123,6 +123,15 @@ curl -N -X POST http://127.0.0.1:8080/api/travel/chat \
   -d '{"message":"帮我规划一个杭州三日游"}'
 ```
 
+## API 文档
+
+启动后访问：
+
+- Swagger UI：<http://127.0.0.1:8080/swagger-ui/index.html>
+- OpenAPI JSON：<http://127.0.0.1:8080/v3/api-docs>
+
+`prod` profile 下默认关闭（`springdoc.api-docs.enabled=false`），避免生产环境暴露接口结构。
+
 ## 日志与追踪
 
 - 日志同时输出到控制台和 `logs/travel-server.log`，按天 + 50MB 滚动，保留 14 天

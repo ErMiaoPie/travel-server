@@ -49,3 +49,8 @@ info:
   app:
     name: travel-server
     version: "@project.version@"
+
+springdoc:
+  swagger-ui:
+    operations-sorter: method
+    tags-sorter: alpha
