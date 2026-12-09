@@ -1,13 +1,13 @@
 package ermiao.travelserver.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import ermiao.travelserver.client.LlmClient;
+import ermiao.travelserver.client.PromptLoader;
 import ermiao.travelserver.config.LlmProperties;
-import ermiao.travelserver.entity.StreamChunk;
-import ermiao.travelserver.entity.StreamDone;
-import ermiao.travelserver.entity.StreamError;
-import ermiao.travelserver.entity.TravelRecommend;
-import ermiao.travelserver.utils.LLMUtils;
-import jakarta.annotation.PostConstruct;
+import ermiao.travelserver.response.StreamChunk;
+import ermiao.travelserver.response.StreamDone;
+import ermiao.travelserver.response.StreamError;
+import ermiao.travelserver.response.TravelRecommend;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -28,9 +28,9 @@ public class TravelService {
     private static final Logger log = LoggerFactory.getLogger(TravelService.class);
 
     private final LlmProperties llmProperties;
-
-    private LLMUtils llmUtils;
-    private ObjectMapper objectMapper;
+    private final LlmClient llmClient;
+    private final PromptLoader promptLoader;
+    private final ObjectMapper objectMapper;
 
     private final ExecutorService streamExecutor = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "llm-stream");
@@ -44,12 +44,6 @@ public class TravelService {
         return t;
     });
 
-    @PostConstruct
-    public void init() {
-        llmUtils = new LLMUtils(llmProperties.getApiKey(), llmProperties.getBaseUrl(), llmProperties.getModel());
-        objectMapper = new ObjectMapper();
-    }
-
     @PreDestroy
     public void destroy() {
         streamExecutor.shutdownNow();
@@ -58,9 +52,9 @@ public class TravelService {
 
     public TravelRecommend recommend(String city, Integer days, Double budget) {
         TravelRecommend result = new TravelRecommend();
-        String prompt = llmUtils.buildTravelPrompt(city, budget, days);
+        String prompt = promptLoader.travelPlanPrompt(city, budget, days);
         try {
-            String response = llmUtils.chat(null, prompt);
+            String response = llmClient.chat(null, prompt);
             return parseResponse(response);
         } catch (Exception e) {
             result.setSuccess(false);
@@ -72,7 +66,7 @@ public class TravelService {
 
     public SseEmitter chat(String message) {
         SseEmitter emitter = new SseEmitter(llmProperties.getStreamTimeoutMs());
-        LLMUtils.StreamSession session = new LLMUtils.StreamSession();
+        LlmClient.StreamSession session = new LlmClient.StreamSession();
 
         // SSE 超时时取消上游 LLM 调用，避免客户端已断开而模型继续空跑
         emitter.onTimeout(() -> {
@@ -86,8 +80,8 @@ public class TravelService {
         streamExecutor.execute(() -> {
             ScheduledFuture<?> heartbeat = startHeartbeat(emitter, session);
             try {
-                String sysPrompt = "你是一个专业的旅游推荐助手，你的任务是根据用户的问题，用中文推荐符合要求的旅游方案。";
-                llmUtils.chatStream(sysPrompt, message,
+                String sysPrompt = promptLoader.chatSystemPrompt();
+                llmClient.chatStream(sysPrompt, message,
                         content -> sendData(emitter, new StreamChunk().of(content), session),
                         session);
 
@@ -115,7 +109,7 @@ public class TravelService {
         return emitter;
     }
 
-    private ScheduledFuture<?> startHeartbeat(SseEmitter emitter, LLMUtils.StreamSession session) {
+    private ScheduledFuture<?> startHeartbeat(SseEmitter emitter, LlmClient.StreamSession session) {
         long heartbeatMs = llmProperties.getHeartbeatMs();
         if (heartbeatMs <= 0) {
             return null;
@@ -133,7 +127,7 @@ public class TravelService {
         }, heartbeatMs, heartbeatMs, TimeUnit.MILLISECONDS);
     }
 
-    private void sendData(SseEmitter emitter, Object payload, LLMUtils.StreamSession session) {
+    private void sendData(SseEmitter emitter, Object payload, LlmClient.StreamSession session) {
         try {
             String json = objectMapper.writeValueAsString(payload);
             emitter.send(SseEmitter.event().data(json));
@@ -148,7 +142,7 @@ public class TravelService {
         TravelRecommend result = new TravelRecommend();
         try {
             if (response != null) {
-                result = new ObjectMapper().readValue(response, TravelRecommend.class);
+                result = objectMapper.readValue(response, TravelRecommend.class);
             } else {
                 result.setSuccess(false);
                 result.setError("未能从响应中提取JSON");

@@ -1,4 +1,4 @@
-package ermiao.travelserver.entity;
+package ermiao.travelserver.response;
 
 import lombok.Data;
 

@@ -91,9 +91,10 @@ ermiao.travelserver
 ├── service.impl        # 实现
 ├── mapper              # DAO
 ├── entity              # 数据库实体 (DO)
-├── dto                 # 请求对象
-├── vo                  # 响应对象
+├── request             # 请求对象
+├── response            # 响应对象（含 SSE 事件）
 ├── config              # 配置类（CORS、线程池、Redis、MyBatis、OpenAPI）
+├── filter              # 请求过滤器（traceId、请求日志）
 ├── common              # Result、ErrorCode、常量
 ├── exception           # BusinessException、GlobalExceptionHandler
 ├── security            # JWT、SecurityConfig、UserDetails
@@ -103,11 +104,11 @@ ermiao.travelserver
 
 ### 现有文件改造
 
-- [ ] `utils/LLMUtils.java` → `client/LlmClient`
-  - [ ] 改为 Spring Bean，构造注入 `OkHttpClient` / `ObjectMapper`
-  - [ ] 删除手写 JSON 字符串拼接和 `escapeJson`（`LLMUtils.java:165-208`），统一用 Jackson 构建请求体
-  - [ ] 系统提示词外置到配置文件 / `resources/prompts/`
-  - [ ] 超时、重试参数可配置
+- [x] `client/LLMUtils.java` → `client/LlmClient`（旧文件已删除，LlmClient 已接入）
+  - [x] 改为 Spring Bean，构造注入 `OkHttpClient` / `ObjectMapper`
+  - [x] 删除手写 JSON 字符串拼接和 `escapeJson`（`LLMUtils.java:165-208`），统一用 Jackson 构建请求体
+  - [x] 系统提示词外置到配置文件 / `resources/prompts/`
+  - [x] 超时、重试参数可配置（`llm.connect/read/write-timeout-ms`、`llm.max-retries`）
 - [ ] `service/TravelService.java`
   - [ ] 抽接口 + 实现类，LLM 调用下沉到 `LlmClient`
   - [ ] 线程池移到配置类（`TravelService.java:44-54` 的 cachedThreadPool 无上限），改用有界队列 + 拒绝策略 + 优雅关闭
@@ -115,17 +116,17 @@ ermiao.travelserver
   - [ ] 删除 catch 后返回 `200 + success=false` 的逻辑（`TravelService.java:68-80`），改为抛 `BusinessException`
   - [ ] SSE 错误信息脱敏，不直接回传上游原始异常（`TravelService.java:113`）
   - [ ] 删除无用代码：`recommend()` 中先创建又被覆盖的 `result`（`TravelService.java:69`）
-- [ ] `common/GlobalExceptionHandler.java`
+- [ ] `exception/GlobalExceptionHandler.java`
   - [ ] 新增 `BusinessException` + `ErrorCode` 枚举
   - [ ] 覆盖：参数校验、`HttpMessageNotReadableException`、`AccessDeniedException`、兜底 `Exception`
   - [ ] 返回正确 HTTP 状态码，而不是一律 200
-- [ ] `entity/Result.java`：精简为 `code / message / data / traceId / timestamp`，去掉 `success/error/response`（`Result.java:6-12`）
-- [ ] `dto/TravelRequest.java`
+- [ ] `common/Result.java`：精简为 `code / message / data / traceId / timestamp`，去掉 `success/error/response`（`Result.java:6-12`）
+- [ ] `request/TravelRequest.java`
   - [ ] `@NotNull` → `@NotBlank`（`TravelRequest.java:7-9`）
   - [ ] 预算 `Double` → `BigDecimal`
   - [ ] 城市加 `@Size(max = ...)`
-- [ ] `dto/ChatRequest.java`：`@NotBlank` + `@Size(max = ...)`，限制超长 prompt
-- [ ] `vo/TravelRecommend.java`：去掉 `success/error/response`（`TravelRecommend.java:9-18`），只保留 AI 返回结构
+- [ ] `request/ChatRequest.java`：`@NotBlank` + `@Size(max = ...)`，限制超长 prompt
+- [ ] `response/TravelRecommend.java`：去掉 `success/error/response`（`TravelRecommend.java:9-18`），只保留 AI 返回结构
 - [ ] `controller/TravelController.java`：按资源拆分（Auth / Plan / Chat / City）
 - [ ] `TravelServerApplication.java`：按需加 `@MapperScan`、`@EnableAsync`、`@EnableScheduling`、`@ConfigurationPropertiesScan`
 - [ ] 统一 SSE 事件模型（chunk / done / error 增加 event 类型或统一 envelope）

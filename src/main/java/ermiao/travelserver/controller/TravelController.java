@@ -1,9 +1,9 @@
 package ermiao.travelserver.controller;
 
-import ermiao.travelserver.entity.ChatRequest;
-import ermiao.travelserver.entity.Result;
-import ermiao.travelserver.entity.TravelRecommend;
-import ermiao.travelserver.entity.TravelRequest;
+import ermiao.travelserver.request.ChatRequest;
+import ermiao.travelserver.common.Result;
+import ermiao.travelserver.response.TravelRecommend;
+import ermiao.travelserver.request.TravelRequest;
 import ermiao.travelserver.service.TravelService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

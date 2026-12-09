@@ -1,6 +1,6 @@
-package ermiao.travelserver.common;
+package ermiao.travelserver.exception;
 
-import ermiao.travelserver.entity.Result;
+import ermiao.travelserver.common.Result;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;

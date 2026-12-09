@@ -41,15 +41,19 @@ travel-server/
 ├── src/main/java/ermiao/travelserver/
 │   ├── controller/      # 接口层
 │   ├── service/         # 业务逻辑（SSE、LLM 编排）
-│   ├── entity/          # 请求/响应对象
-│   ├── config/          # Security / CORS / LLM 配置属性
+│   ├── request/         # 请求对象
+│   ├── response/        # 响应对象（含 SSE 事件）
+│   ├── config/          # CORS / LLM 配置属性 / OpenAPI
+│   ├── security/        # Spring Security 配置
 │   ├── filter/          # traceId、请求日志等过滤器
-│   ├── common/          # 统一返回、全局异常
-│   └── utils/           # LLM 调用工具
+│   ├── exception/       # 全局异常处理
+│   ├── common/          # 统一返回 Result
+│   └── client/          # LLM 等外部服务调用
 ├── src/main/resources/
 │   ├── application.yaml        # 公共配置
 │   ├── application-dev.yaml    # 开发环境
 │   ├── application-prod.yaml   # 生产环境
+│   ├── prompts/                # LLM 提示词模板
 │   └── logback-spring.xml      # 控制台 + 滚动文件日志
 ├── travel-web/          # Vue 3 + Vite 前端
 ├── deploy/              # nginx 分离部署配置与说明
