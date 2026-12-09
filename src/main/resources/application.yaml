@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: travel-server
+  profiles:
+    # 本地默认激活 local，从项目根目录的 application-local.yaml 读取本地密钥（该文件已 gitignore）
+    # 生产环境用 SPRING_PROFILES_ACTIVE=prod 覆盖，密钥通过环境变量 LLM_API_KEY 注入
+    default: local
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 本地默认连接，生产通过环境变量覆盖
+    url: "${DB_URL:jdbc:mysql://127.0.0.1:3306/travel?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}"
+    username: "${DB_USERNAME:root}"
+    password: "${DB_PASSWORD:}"
+
+server:
+  port: 8080
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+llm:
+  base-url: https://api.deepseek.com
+  model: deepseek-flash
+  api-key: "${LLM_API_KEY:}"
