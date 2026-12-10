@@ -208,7 +208,7 @@ public class LlmClient {
         payload.put("model", properties.getModel());
         payload.put("stream", stream);
         payload.put("messages", messages);
-        payload.put("temperature", 0.5);
+        payload.put("temperature", properties.getTemperature());
 
         try {
             return objectMapper.writeValueAsString(payload);

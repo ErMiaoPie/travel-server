@@ -109,27 +109,28 @@ ermiao.travelserver
   - [x] 删除手写 JSON 字符串拼接和 `escapeJson`（`LLMUtils.java:165-208`），统一用 Jackson 构建请求体
   - [x] 系统提示词外置到配置文件 / `resources/prompts/`
   - [x] 超时、重试参数可配置（`llm.connect/read/write-timeout-ms`、`llm.max-retries`）
-- [ ] `service/TravelService.java`
-  - [ ] 抽接口 + 实现类，LLM 调用下沉到 `LlmClient`
-  - [ ] 线程池移到配置类（`TravelService.java:44-54` 的 cachedThreadPool 无上限），改用有界队列 + 拒绝策略 + 优雅关闭
-  - [ ] `ObjectMapper` 单例注入（`TravelService.java:159` 每次 new）
-  - [ ] 删除 catch 后返回 `200 + success=false` 的逻辑（`TravelService.java:68-80`），改为抛 `BusinessException`
-  - [ ] SSE 错误信息脱敏，不直接回传上游原始异常（`TravelService.java:113`）
-  - [ ] 删除无用代码：`recommend()` 中先创建又被覆盖的 `result`（`TravelService.java:69`）
-- [ ] `exception/GlobalExceptionHandler.java`
-  - [ ] 新增 `BusinessException` + `ErrorCode` 枚举
-  - [ ] 覆盖：参数校验、`HttpMessageNotReadableException`、`AccessDeniedException`、兜底 `Exception`
-  - [ ] 返回正确 HTTP 状态码，而不是一律 200
-- [ ] `common/Result.java`：精简为 `code / message / data / traceId / timestamp`，去掉 `success/error/response`（`Result.java:6-12`）
-- [ ] `request/TravelRequest.java`
-  - [ ] `@NotNull` → `@NotBlank`（`TravelRequest.java:7-9`）
-  - [ ] 预算 `Double` → `BigDecimal`
-  - [ ] 城市加 `@Size(max = ...)`
-- [ ] `request/ChatRequest.java`：`@NotBlank` + `@Size(max = ...)`，限制超长 prompt
-- [ ] `response/TravelRecommend.java`：去掉 `success/error/response`（`TravelRecommend.java:9-18`），只保留 AI 返回结构
+- [x] `service/TravelService.java` → 接口 + `service/impl/TravelServiceImpl.java`
+  - [x] 抽接口 + 实现类，LLM 调用下沉到 `LlmClient`
+  - [x] 线程池移到配置类（`config/AsyncConfig`），有界队列 + 拒绝策略 + 优雅关闭
+  - [x] `ObjectMapper` 单例注入
+  - [x] 删除 catch 后返回 `200 + success=false` 的逻辑，改为抛 `BusinessException`
+  - [x] SSE 错误信息脱敏，不直接回传上游原始异常（错误事件附带 traceId）
+  - [x] 删除无用代码：`recommend()` 中先创建又被覆盖的 `result`
+- [x] `exception/GlobalExceptionHandler.java`
+  - [x] 新增 `BusinessException` + `ErrorCode` 枚举（`common/ErrorCode`）
+  - [x] 覆盖：参数校验、`HttpMessageNotReadableException`、`AccessDeniedException`、兜底 `Exception`
+  - [x] 返回正确 HTTP 状态码，而不是一律 200
+- [x] `common/Result.java`：精简为 `code / message / data / traceId / timestamp`，去掉 `success/error/response`；工厂方法统一填充 `traceId` / `timestamp`
+- [x] `request/TravelRequest.java`
+  - [x] 城市 `@NotBlank` + `@Size(max = 20)`；`days` / `budget` 使用 `@NotNull`（`@NotBlank` 只支持字符串）
+  - [x] 预算 `Double` → `BigDecimal`，贯穿 Controller / Service / PromptLoader
+- [x] `request/ChatRequest.java`：`@NotBlank` + `@Size(max = 200)`，限制超长 prompt
+- [x] `response/TravelRecommend.java`：去掉 `success/error/response`，只保留 AI 返回结构；金额字段统一为 `BigDecimal`，解析后校验 `dailyItinerary`
 - [ ] `controller/TravelController.java`：按资源拆分（Auth / Plan / Chat / City）
-- [ ] `TravelServerApplication.java`：按需加 `@MapperScan`、`@EnableAsync`、`@EnableScheduling`、`@ConfigurationPropertiesScan`
-- [ ] 统一 SSE 事件模型（chunk / done / error 增加 event 类型或统一 envelope）
+  - [x] 已拆出 `PlanController` / `ChatController`（路径暂保留 `/api/travel/*`，避免前端改动）
+  - [ ] Auth / City 控制器随 P2 模块补充，路径迁移时同步前端
+- [ ] `TravelServerApplication.java`：按需加注解（当前无需改动；`@ConfigurationPropertiesScan` 已有，引入 mapper / job 后再加 `@MapperScan` / `@EnableScheduling`；未使用 `@Async`，不需要 `@EnableAsync`）
+- [x] 统一 SSE 事件模型（chunk / done / error 均带 `type` 字段；error 附带 `traceId`）
 - [ ] 统一分页参数与返回结构（`page` / `size` / `total` / `records`）
 
 ---
@@ -161,7 +162,7 @@ ermiao.travelserver
 
 - [ ] 建表 `chat_session`、`chat_message`
 - [ ] SSE 请求增加 `conversationId`
-- [ ] 多轮上下文（现在只有单轮，`TravelService.java:98-99`）
+- [ ] 多轮上下文（现在只有单轮，`TravelServiceImpl.java:90` 只传入当前 message）
 - [ ] 会话列表 / 历史消息 / 删除会话
 - [ ] 消息落库（role、content、token 数）
 - [ ] 前端：对话页支持历史会话

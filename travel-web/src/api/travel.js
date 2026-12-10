@@ -30,19 +30,13 @@ export async function requestRecommend({ city, days, budget }) {
   }
 
   const payload = await readJsonSafe(response)
-  if (!payload) {
-    throw new Error(`后端返回异常（HTTP ${response.status}）`)
-  }
-  if (payload.success === false) {
-    throw new Error(payload.message || payload.error || '生成行程失败，请稍后重试')
+  if (!response.ok) {
+    throw new Error(payload?.message || `后端返回异常（HTTP ${response.status}）`)
   }
 
-  const data = payload.data
+  const data = payload?.data
   if (!data) {
     throw new Error('后端未返回行程数据')
-  }
-  if (data.success === false) {
-    throw new Error(data.error || 'AI 未能生成有效行程，请重试')
   }
   return data
 }
@@ -66,15 +60,8 @@ export async function streamChat(message, { onChunk, signal } = {}) {
   }
 
   if (!response.ok) {
-    let detail = ''
-    try {
-      detail = await response.text()
-    } catch {
-      // ignore
-    }
-    throw new Error(
-      `对话服务异常（HTTP ${response.status}）${detail ? `：${detail.slice(0, 120)}` : ''}`,
-    )
+    const payload = await readJsonSafe(response)
+    throw new Error(payload?.message || `对话服务异常（HTTP ${response.status}）`)
   }
 
   const contentType = response.headers.get('content-type') || ''

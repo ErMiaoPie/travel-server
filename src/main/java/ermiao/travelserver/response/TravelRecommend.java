@@ -2,20 +2,18 @@ package ermiao.travelserver.response;
 
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Data
 public class TravelRecommend {
-    private Boolean success;
     private String city;
     private Integer days;
-    private Double totalBudget;
+    private BigDecimal totalBudget;
     private List<DailyItinerary> dailyItinerary;
     private BudgetBreakdown budgetBreakdown;
     private List<String> tips;
     private List<String> warnings;
-    private String error;
-    private String response;
 
     @Data
     public static class DailyItinerary {
@@ -37,10 +35,10 @@ public class TravelRecommend {
 
     @Data
     public static class BudgetBreakdown {
-        private Double accommodation;
-        private Double food;
-        private Double transportation;
-        private Double tickets;
-        private Double other;
+        private BigDecimal accommodation;
+        private BigDecimal food;
+        private BigDecimal transportation;
+        private BigDecimal tickets;
+        private BigDecimal other;
     }
 }

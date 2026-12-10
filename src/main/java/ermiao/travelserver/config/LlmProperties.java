@@ -16,6 +16,9 @@ public class LlmProperties {
     private String model;
     private String apiKey;
 
+    /** 采样温度（0~2，越低越稳定）。 */
+    private double temperature = 0.5;
+
     /** SSE 超时（毫秒），0 表示不超时。 */
     private long streamTimeoutMs = 0;
 

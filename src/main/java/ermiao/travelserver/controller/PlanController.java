@@ -1,0 +1,30 @@
+package ermiao.travelserver.controller;
+
+import ermiao.travelserver.common.Result;
+import ermiao.travelserver.request.TravelRequest;
+import ermiao.travelserver.response.TravelRecommend;
+import ermiao.travelserver.service.TravelService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "旅行规划", description = "AI 行程生成")
+@RestController
+@RequestMapping("/api/travel")
+@RequiredArgsConstructor
+public class PlanController {
+
+    private final TravelService travelService;
+
+    @Operation(summary = "生成旅行规划",
+            description = "根据城市、天数、预算调用 LLM 生成结构化行程，结果通过统一 Result 包装返回")
+    @PostMapping("/recommend")
+    public Result<TravelRecommend> recommend(@Valid @RequestBody TravelRequest request) {
+        return Result.ok(travelService.recommend(request.getCity(), request.getDays(), request.getBudget()));
+    }
+}

@@ -24,6 +24,8 @@ llm:
   base-url: https://api.deepseek.com
   model: deepseek-flash
   api-key: "${LLM_API_KEY:}"
+  # 采样温度（0~2，越低越稳定）
+  temperature: 0.5
   # SSE 超时，0 表示不超时（由心跳保活 + 取消机制兜底）
   stream-timeout-ms: 0
   # SSE 心跳间隔，防止客户端/代理把空闲连接判死

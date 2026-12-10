@@ -1,5 +1,6 @@
 package ermiao.travelserver.filter;
 
+import ermiao.travelserver.common.TraceConstants;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,14 +19,11 @@ import java.util.regex.Pattern;
 
 /**
  * 为每个请求生成 traceId 并写入 MDC，同时记录请求耗时日志。
- * traceId 会通过响应头 {@value #TRACE_ID_HEADER} 返回，便于前后端排查问题。
+ * traceId 会通过响应头 {@value TraceConstants#TRACE_ID_HEADER} 返回，便于前后端排查问题。
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TraceIdFilter extends OncePerRequestFilter {
-
-    public static final String TRACE_ID = "traceId";
-    public static final String TRACE_ID_HEADER = "X-Trace-Id";
 
     private static final Logger log = LoggerFactory.getLogger(TraceIdFilter.class);
 
@@ -35,9 +33,9 @@ public class TraceIdFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String traceId = resolveTraceId(request.getHeader(TRACE_ID_HEADER));
-        MDC.put(TRACE_ID, traceId);
-        response.setHeader(TRACE_ID_HEADER, traceId);
+        String traceId = resolveTraceId(request.getHeader(TraceConstants.TRACE_ID_HEADER));
+        MDC.put(TraceConstants.TRACE_ID, traceId);
+        response.setHeader(TraceConstants.TRACE_ID_HEADER, traceId);
 
         long start = System.nanoTime();
         try {
@@ -46,7 +44,7 @@ public class TraceIdFilter extends OncePerRequestFilter {
             long costMs = (System.nanoTime() - start) / 1_000_000;
             log.info("{} {} -> {} ({} ms)", request.getMethod(), request.getRequestURI(),
                     response.getStatus(), costMs);
-            MDC.remove(TRACE_ID);
+            MDC.remove(TraceConstants.TRACE_ID);
         }
     }
 
