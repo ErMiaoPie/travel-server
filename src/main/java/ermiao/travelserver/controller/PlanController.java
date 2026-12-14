@@ -5,6 +5,7 @@ import ermiao.travelserver.request.TravelRequest;
 import ermiao.travelserver.response.TravelRecommend;
 import ermiao.travelserver.service.TravelService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "旅行规划", description = "AI 行程生成")
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/travel")
 @RequiredArgsConstructor

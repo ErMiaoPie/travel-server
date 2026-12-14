@@ -70,7 +70,7 @@
 ### 依赖（pom.xml）
 
 - [x] `mysql-connector-j`
-- [ ] `flyway-core` + `flyway-mysql`
+- [x] `flyway-core` + `flyway-mysql`
 - [x] ORM：`mybatis-plus-spring-boot3-starter`
 - [ ] `spring-boot-starter-data-redis`
 - [x] `spring-boot-starter-security`
@@ -139,14 +139,14 @@ ermiao.travelserver
 
 ### 1. 用户与认证
 
-- [ ] 建表 `sys_user`（含 role、status、avatar）
-- [ ] 注册 / 登录 / 当前用户 / 修改资料
-- [ ] BCrypt 密码存储
-- [ ] JWT 生成、解析、过滤器；`/api/**` 登录保护
-- [ ] 角色模型：USER / ADMIN
-- [ ] 统一 401 / 403 返回
+- [x] 建表 `sys_user`（含 role、status、avatar）
+- [x] 注册 / 登录 / 当前用户 / 修改资料
+- [x] BCrypt 密码存储
+- [x] JWT 生成、解析、过滤器；`/api/**` 登录保护
+- [x] 角色模型：USER / ADMIN
+- [x] 统一 401 / 403 返回
 - [ ] `[可选]` 头像上传（本地目录 / MinIO / OSS）
-- [ ] 前端：登录/注册页、token 存储、请求头注入、401 跳转
+- [x] 前端：登录/注册页、token 存储、请求头注入、401 跳转
 
 ### 2. 行程持久化与 CRUD
 
@@ -276,8 +276,8 @@ POST   /api/chat/stream           # SSE
 ## 前端配套（travel-web）
 
 - [ ] `src/api/` 扩展：auth / plans / chat sessions / cities
-- [ ] 请求统一注入 `Authorization: Bearer <token>`
-- [ ] 新增登录/注册页 + 路由守卫
+- [x] 请求统一注入 `Authorization: Bearer <token>`
+- [x] 新增登录/注册页 + 路由守卫
 - [ ] 「我的」页接真实用户信息与统计
 - [ ] 首页城市列表改为后端接口
 - [ ] 详情页改为按 id 查询

@@ -1,40 +1,14 @@
-const JSON_HEADERS = { 'Content-Type': 'application/json' }
-
-function networkError(error) {
-  if (error?.name === 'AbortError') return error
-  return new Error('无法连接后端服务，请确认 travel-server 已在 8080 端口启动')
-}
-
-async function readJsonSafe(response) {
-  try {
-    return await response.json()
-  } catch {
-    return null
-  }
-}
+import { authHeaders, handleUnauthorized, readJsonSafe, requestJson } from './http'
 
 /**
  * 生成旅行规划
  * POST /api/travel/recommend
  */
 export async function requestRecommend({ city, days, budget }) {
-  let response
-  try {
-    response = await fetch('/api/travel/recommend', {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ city, days, budget }),
-    })
-  } catch (error) {
-    throw networkError(error)
-  }
-
-  const payload = await readJsonSafe(response)
-  if (!response.ok) {
-    throw new Error(payload?.message || `后端返回异常（HTTP ${response.status}）`)
-  }
-
-  const data = payload?.data
+  const data = await requestJson('/api/travel/recommend', {
+    method: 'POST',
+    body: { city, days, budget },
+  })
   if (!data) {
     throw new Error('后端未返回行程数据')
   }
@@ -51,12 +25,21 @@ export async function streamChat(message, { onChunk, signal } = {}) {
   try {
     response = await fetch('/api/travel/chat', {
       method: 'POST',
-      headers: { ...JSON_HEADERS, Accept: 'text/event-stream' },
+      headers: authHeaders({
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      }),
       body: JSON.stringify({ message }),
       signal,
     })
   } catch (error) {
-    throw networkError(error)
+    if (error?.name === 'AbortError') throw error
+    throw new Error('无法连接后端服务，请确认 travel-server 已在 8080 端口启动')
+  }
+
+  if (response.status === 401) {
+    handleUnauthorized()
+    throw new Error('登录已过期，请重新登录')
   }
 
   if (!response.ok) {

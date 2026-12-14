@@ -10,6 +10,10 @@ spring:
     username: root
     password: ""
 
+jwt:
+  # JWT 签名密钥（Base64，解码后至少 32 字节），生成方式：openssl rand -base64 48
+  secret: ""
+
 llm:
   # DeepSeek API Key：https://platform.deepseek.com/
   api-key: ""

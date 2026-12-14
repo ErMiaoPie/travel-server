@@ -10,7 +10,12 @@ spring:
     # 本地默认连接，环境变量可覆盖；prod profile 中强制要求显式提供
     url: "${DB_URL:jdbc:mysql://127.0.0.1:3306/travel?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}"
     username: "${DB_USERNAME:root}"
-    password: "${DB_PASSWORD:}"
+    password: "${DB_PASSWORD:wt19961228}"
+  flyway:
+    enabled: true
+    # 库里已有表时也能平滑接入；baseline 设为 0，保证 V1 迁移仍会执行
+    baseline-on-migrate: true
+    baseline-version: 0
 
 server:
   port: 8080
@@ -36,6 +41,13 @@ llm:
   write-timeout-ms: 60000
   # 非流式调用网络失败重试次数，0 表示不重试；流式调用不重试，避免重复输出
   max-retries: 0
+
+jwt:
+  issuer: travel-server
+  # HS256 密钥：Base64 编码，解码后至少 32 字节；生产环境必须通过 JWT_SECRET 注入
+  secret: "${JWT_SECRET:}"
+  # 访问令牌有效期
+  expiration: 24h
 
 prompt:
   # 提示词模板路径，支持 classpath: / file: 前缀，可按环境覆盖

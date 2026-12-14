@@ -1,6 +1,10 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import { logout } from '../stores/auth'
+
+const router = useRouter()
 
 const stats = [
   { label: '收藏', value: 12 },
@@ -31,6 +35,11 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => {
     toastText.value = ''
   }, 1800)
+}
+
+function handleLogout() {
+  logout()
+  router.replace({ name: 'login' })
 }
 
 onBeforeUnmount(() => {
@@ -98,6 +107,14 @@ onBeforeUnmount(() => {
         <span class="menu-icon"><AppIcon :name="item.icon" :size="17" /></span>
         <span class="menu-label">{{ item.label }}</span>
         <span v-if="item.extra" class="menu-extra">{{ item.extra }}</span>
+        <AppIcon name="chevron-right" :size="16" class="menu-arrow" />
+      </button>
+    </section>
+
+    <section class="profile-card menu-card logout-card">
+      <button class="menu-row logout-row" type="button" @click="handleLogout">
+        <span class="menu-icon"><AppIcon name="arrow-left" :size="17" /></span>
+        <span class="menu-label">退出登录</span>
         <AppIcon name="chevron-right" :size="16" class="menu-arrow" />
       </button>
     </section>
@@ -319,6 +336,20 @@ onBeforeUnmount(() => {
 
 .menu-arrow {
   color: #c3d0d5;
+}
+
+.logout-card {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.logout-row {
+  color: var(--danger);
+}
+
+.logout-row .menu-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .version {

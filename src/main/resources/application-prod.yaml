@@ -6,6 +6,10 @@ spring:
     username: "${DB_USERNAME}"
     password: "${DB_PASSWORD}"
 
+jwt:
+  # 生产必须显式提供，不允许空密钥启动
+  secret: "${JWT_SECRET}"
+
 server:
   # 仅监听本机，由 nginx 反向代理对外
   address: 127.0.0.1

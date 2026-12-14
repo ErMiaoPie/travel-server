@@ -3,6 +3,7 @@ package ermiao.travelserver.controller;
 import ermiao.travelserver.request.ChatRequest;
 import ermiao.travelserver.service.TravelService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Tag(name = "AI 对话", description = "SSE 流式对话")
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/travel")
 @RequiredArgsConstructor

@@ -10,7 +10,7 @@
 |---|---|
 | 后端 | Spring Boot 3.5.16 / Java 17 / Maven |
 | ORM | MyBatis-Plus（MySQL） |
-| 鉴权 | Spring Security + JWT（jjwt，接入中） |
+| 鉴权 | Spring Security + JWT（jjwt） |
 | 前端 | Vue 3 + Vite（`travel-web/`） |
 | 部署 | nginx 静态托管前端 + 反向代理后端（`deploy/`） |
 | LLM | DeepSeek API（OkHttp 调用） |
@@ -28,7 +28,7 @@
            ┌─────────────────────────────────────────────┐
            │ Spring Boot :8080                           │
            │ Controller → Service → LlmClient            │
-           │            └→ MyBatis-Plus → MySQL（待接入）│
+           │            └→ MyBatis-Plus → MySQL（Flyway）│
            └────────────────────┬────────────────────────┘
                                 ▼
                           DeepSeek API
@@ -40,19 +40,22 @@
 travel-server/
 ├── src/main/java/ermiao/travelserver/
 │   ├── controller/      # 接口层
-│   ├── service/         # 业务逻辑（SSE、LLM 编排）
+│   ├── service/         # 业务逻辑（接口 + impl 实现）
+│   ├── mapper/          # MyBatis-Plus Mapper
+│   ├── entity/          # 数据库实体
 │   ├── request/         # 请求对象
 │   ├── response/        # 响应对象（含 SSE 事件）
-│   ├── config/          # CORS / LLM 配置属性 / OpenAPI
-│   ├── security/        # Spring Security 配置
+│   ├── config/          # CORS / MyBatis / LLM 配置属性 / OpenAPI
+│   ├── security/        # JWT 签发解析、鉴权过滤器、Security 配置
 │   ├── filter/          # traceId、请求日志等过滤器
 │   ├── exception/       # 全局异常处理
-│   ├── common/          # 统一返回 Result
+│   ├── common/          # 统一返回 Result、错误码、用户枚举
 │   └── client/          # LLM 等外部服务调用
 ├── src/main/resources/
 │   ├── application.yaml        # 公共配置
 │   ├── application-dev.yaml    # 开发环境
 │   ├── application-prod.yaml   # 生产环境
+│   ├── db/migration/           # Flyway 迁移脚本（V1__init.sql）
 │   ├── prompts/                # LLM 提示词模板
 │   └── logback-spring.xml      # 控制台 + 滚动文件日志
 ├── travel-web/          # Vue 3 + Vite 前端
@@ -67,21 +70,32 @@ travel-server/
 
 ```bash
 cp application-example.yaml application-local.yaml
-# 编辑 application-local.yaml，填入 DeepSeek API Key（需要时再加本地 MySQL 账号）
+# 编辑 application-local.yaml：
+#   1) 填入 DeepSeek API Key
+#   2) 配置 jwt.secret（生成方式：openssl rand -base64 48）
+#   3) 需要时补本地 MySQL 账号
 ```
 
 默认激活 `local` profile，会从**项目根目录**读取 `application-local.yaml`（已 gitignore，不会提交）。
 
-### 2. 启动后端
+### 2. 准备数据库
+
+```sql
+CREATE DATABASE IF NOT EXISTS travel DEFAULT CHARACTER SET utf8mb4;
+```
+
+首次启动时 Flyway 会自动执行 `src/main/resources/db/migration/V1__init.sql` 创建 `sys_user` 表。
+
+### 3. 启动后端
 
 ```bash
 ./mvnw spring-boot:run
 # 默认监听 http://127.0.0.1:8080
 ```
 
-> 数据库表结构尚未接入（Flyway 待做），未建库不影响应用启动；涉及数据库的接口需等对应功能完成。
+> 启动前需保证数据库可连接、账号有建表权限；数据库不可用会导致应用启动失败（Flyway 校验不通过）。
 
-### 3. 启动前端
+### 4. 启动前端
 
 ```bash
 cd travel-web
@@ -98,6 +112,7 @@ npm run dev
 | `DB_URL` | MySQL 连接串 | `jdbc:mysql://127.0.0.1:3306/travel?...` |
 | `DB_USERNAME` | 数据库用户名 | `root` |
 | `DB_PASSWORD` | 数据库密码 | 空 |
+| `JWT_SECRET` | JWT 签名密钥（Base64，解码后至少 32 字节） | 空（local 在 `application-local.yaml` 配置） |
 | `SPRING_PROFILES_ACTIVE` | 激活的配置 profile（生产建议 `prod`） | `local` |
 
 配置 profile：
@@ -110,21 +125,46 @@ npm run dev
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/travel/recommend` | 根据城市 / 天数 / 预算生成行程 |
-| POST | `/api/travel/chat` | SSE 流式 AI 对话 |
+| POST | `/api/auth/register` | 注册（成功后直接返回 JWT） |
+| POST | `/api/auth/login` | 登录，返回 JWT 与用户信息 |
+| GET | `/api/users/me` | 当前登录用户（需登录） |
+| PUT | `/api/users/me` | 修改昵称 / 头像 URL（需登录） |
+| POST | `/api/travel/recommend` | 根据城市 / 天数 / 预算生成行程（需登录） |
+| POST | `/api/travel/chat` | SSE 流式 AI 对话（需登录） |
 | GET | `/actuator/health` | 健康检查 |
 | GET | `/actuator/info` | 应用信息 |
+
+除注册 / 登录外，`/api/**` 均需携带 `Authorization: Bearer <token>`，未登录返回统一 JSON 401。
 
 请求示例：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/travel/recommend \
+BASE=http://127.0.0.1:8080
+
+# 1. 注册（也可以先登录已有账号）
+curl -X POST $BASE/api/auth/register \
   -H "Content-Type: application/json" \
+  -d '{"username":"traveler01","password":"123456","nickname":"小野"}'
+
+# 2. 登录并取出 token
+TOKEN=$(curl -s -X POST $BASE/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"traveler01","password":"123456"}' \
+  | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+
+# 3. 访问受保护接口
+curl -X POST $BASE/api/travel/recommend \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"city":"杭州","days":3,"budget":3000}'
 
-curl -N -X POST http://127.0.0.1:8080/api/travel/chat \
+curl -N -X POST $BASE/api/travel/chat \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"message":"帮我规划一个杭州三日游"}'
+
+# 4. 当前用户
+curl $BASE/api/users/me -H "Authorization: Bearer $TOKEN"
 ```
 
 ## API 文档
