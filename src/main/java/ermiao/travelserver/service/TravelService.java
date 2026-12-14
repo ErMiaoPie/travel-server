@@ -1,6 +1,6 @@
 package ermiao.travelserver.service;
 
-import ermiao.travelserver.response.TravelRecommend;
+import ermiao.travelserver.response.TravelPlanDetailResponse;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.math.BigDecimal;
@@ -11,9 +11,9 @@ import java.math.BigDecimal;
 public interface TravelService {
 
     /**
-     * 调用 LLM 生成结构化旅行规划。
+     * 调用 LLM 生成结构化旅行规划，并落库返回行程详情（含 planId）。
      */
-    TravelRecommend recommend(String city, Integer days, BigDecimal budget);
+    TravelPlanDetailResponse recommend(Long userId, String city, Integer days, BigDecimal budget);
 
     /**
      * SSE 流式对话。

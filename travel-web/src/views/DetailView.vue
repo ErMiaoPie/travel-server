@@ -1,13 +1,69 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
-import { travelState } from '../stores/travel'
+import { deletePlan, fetchPlan } from '../api/plans'
 
+const route = useRoute()
 const router = useRouter()
 
-const plan = computed(() => travelState.result || {})
-const request = computed(() => travelState.request || {})
+const detail = ref(null)
+const loading = ref(true)
+const deleting = ref(false)
+const loadError = ref('')
+
+const plan = computed(() => detail.value?.content || {})
+const request = computed(() => ({
+  city: detail.value?.city,
+  days: detail.value?.days,
+  budget: detail.value?.budget,
+}))
+
+async function loadPlan() {
+  const rawId = Array.isArray(route.query.id) ? route.query.id[0] : route.query.id
+  const id = Number(rawId)
+  if (!Number.isFinite(id) || id <= 0) {
+    loading.value = false
+    loadError.value = '行程不存在'
+    return
+  }
+
+  loading.value = true
+  loadError.value = ''
+  detail.value = null
+  try {
+    detail.value = await fetchPlan(id)
+    activeDayIndex.value = 0
+  } catch (error) {
+    loadError.value = error?.message || '加载行程失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleDelete() {
+  if (!detail.value?.id || deleting.value) return
+  if (!window.confirm('确定删除这份行程吗？删除后不可恢复。')) return
+
+  deleting.value = true
+  loadError.value = ''
+  try {
+    await deletePlan(detail.value.id)
+    router.replace({ name: 'plans' })
+  } catch (error) {
+    loadError.value = error?.message || '删除失败，请稍后重试'
+  } finally {
+    deleting.value = false
+  }
+}
+
+function goBack() {
+  if (window.history.length > 1) {
+    router.back()
+  } else {
+    router.push({ name: 'plans' })
+  }
+}
 
 const itineraryDays = computed(() => {
   const list = plan.value.dailyItinerary
@@ -42,12 +98,12 @@ function formatDateShort(value, full = false) {
 }
 
 const totalBudget = computed(() => {
-  const value = Number(plan.value.totalBudget ?? request.value.budget)
+  const value = Number(request.value.budget ?? plan.value.totalBudget)
   return Number.isFinite(value) ? value : 0
 })
 
 const dayCount = computed(() => {
-  const value = Number(plan.value.days ?? request.value.days ?? itineraryDays.value.length)
+  const value = Number(request.value.days ?? plan.value.days ?? itineraryDays.value.length)
   return Number.isFinite(value) ? value : 0
 })
 
@@ -118,20 +174,38 @@ const warnings = computed(() =>
     : [],
 )
 
-const cityName = computed(() => plan.value.city || request.value.city || '目的地')
+const cityName = computed(() => request.value.city || plan.value.city || '目的地')
+
+watch(() => route.query.id, loadPlan, { immediate: true })
 </script>
 
 <template>
   <div class="page page-scroll detail-page">
     <header class="detail-head">
-      <button class="icon-btn" aria-label="返回主页" @click="router.push('/')">
+      <button class="icon-btn" aria-label="返回" @click="goBack">
         <AppIcon name="arrow-left" :size="19" />
       </button>
-      <span class="detail-head-title">行程详情</span>
+      <span class="detail-head-title">{{ detail?.title || '行程详情' }}</span>
       <span class="head-spacer"></span>
     </header>
 
-    <div class="detail-content">
+    <div v-if="loading" class="detail-state">
+      <AppIcon name="compass" :size="34" />
+      <p>正在加载行程…</p>
+    </div>
+
+    <div v-else-if="loadError && !detail" class="detail-state detail-error">
+      <AppIcon name="alert" :size="34" />
+      <h2>行程加载失败</h2>
+      <p>{{ loadError }}</p>
+      <div class="detail-state-actions">
+        <button class="btn-outline" type="button" @click="loadPlan">重新加载</button>
+        <button class="btn-outline" type="button" @click="router.push('/plans')">返回我的行程</button>
+      </div>
+    </div>
+
+    <div v-else class="detail-content">
+      <p v-if="loadError" class="detail-inline-error">{{ loadError }}</p>
       <section class="trip-hero">
         <div class="trip-top">
           <span class="trip-badge">
@@ -308,6 +382,9 @@ const cityName = computed(() => plan.value.city || request.value.city || '目的
 
       <div class="detail-actions">
         <button class="btn-outline" @click="router.push('/')">重新规划一段旅程</button>
+        <button class="btn-outline danger" type="button" :disabled="deleting" @click="handleDelete">
+          {{ deleting ? '删除中…' : '删除这份行程' }}
+        </button>
       </div>
     </div>
   </div>
@@ -333,12 +410,63 @@ const cityName = computed(() => plan.value.city || request.value.city || '目的
 }
 
 .detail-head-title {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 700;
 }
 
 .head-spacer {
   width: 38px;
+}
+
+.detail-state {
+  margin: 24px 18px;
+  padding: 48px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--ink-3);
+}
+
+.detail-state h2 {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.detail-state p {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.detail-state-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.detail-state-actions .btn-outline {
+  max-width: 240px;
+  margin: 0 auto;
+}
+
+.detail-inline-error {
+  margin: 12px 18px 0;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .detail-content {
@@ -809,6 +937,19 @@ const cityName = computed(() => plan.value.city || request.value.city || '目的
 }
 
 .detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 4px 18px 10px;
+}
+
+.detail-actions .danger {
+  color: var(--danger);
+  border-color: rgba(212, 87, 78, 0.3);
+  background: var(--danger-soft);
+}
+
+.detail-actions .danger:disabled {
+  opacity: 0.6;
 }
 </style>

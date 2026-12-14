@@ -7,6 +7,7 @@ const route = useRoute()
 
 const tabs = [
   { path: '/', label: '主页', icon: 'home' },
+  { path: '/plans', label: '行程', icon: 'calendar' },
   { path: '/chat', label: '对话', icon: 'chat' },
   { path: '/profile', label: '我的', icon: 'user' },
 ]
@@ -33,7 +34,7 @@ const activePath = computed(() => route.path)
 .tabbar {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 8px 18px calc(8px + var(--safe-bottom));
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(18px);

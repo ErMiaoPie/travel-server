@@ -127,11 +127,11 @@ ermiao.travelserver
 - [x] `request/ChatRequest.java`：`@NotBlank` + `@Size(max = 200)`，限制超长 prompt
 - [x] `response/TravelRecommend.java`：去掉 `success/error/response`，只保留 AI 返回结构；金额字段统一为 `BigDecimal`，解析后校验 `dailyItinerary`
 - [ ] `controller/TravelController.java`：按资源拆分（Auth / Plan / Chat / City）
-  - [x] 已拆出 `PlanController` / `ChatController`（路径暂保留 `/api/travel/*`，避免前端改动）
-  - [ ] Auth / City 控制器随 P2 模块补充，路径迁移时同步前端
+  - [x] 已拆出 `PlanController` / `ChatController`（保持 `/api/travel/*` 路径）
+  - [x] `AuthController` 已补充；`CityController` 随 P2-4 补充
 - [ ] `TravelServerApplication.java`：按需加注解（当前无需改动；`@ConfigurationPropertiesScan` 已有，引入 mapper / job 后再加 `@MapperScan` / `@EnableScheduling`；未使用 `@Async`，不需要 `@EnableAsync`）
 - [x] 统一 SSE 事件模型（chunk / done / error 均带 `type` 字段；error 附带 `traceId`）
-- [ ] 统一分页参数与返回结构（`page` / `size` / `total` / `records`）
+- [x] 统一分页参数与返回结构（`page` / `size` / `total` / `records`）
 
 ---
 
@@ -148,15 +148,16 @@ ermiao.travelserver
 - [ ] `[可选]` 头像上传（本地目录 / MinIO / OSS）
 - [x] 前端：登录/注册页、token 存储、请求头注入、401 跳转
 
-### 2. 行程持久化与 CRUD
+### 2. 行程持久化与列表 / 详情 / 删除
 
-- [ ] 建表 `travel_plan`
-- [ ] 生成行程后落库（不再只依赖 sessionStorage，`travel-web/src/stores/travel.js:10-22`）
-- [ ] 分页列表 / 详情 / 删除
-- [ ] 收藏 / 取消收藏
-- [ ] **按 userId 做数据隔离**
-- [ ] 前端：新增「我的行程」页；详情页改为按 planId 拉取
-- [ ] `[可选]` 行程标题自动生成、导出图片/PDF
+- [x] 建表 `travel_plan`
+- [x] 生成行程后落库（不再只依赖 sessionStorage，`travel-web/src/stores/travel.js:10-22`）
+- [x] 分页列表 / 详情 / 删除
+- [x] **按 userId 做数据隔离**
+- [x] 前端：新增「我的行程」页；详情页改为按 planId 拉取
+- [ ] `[可选]` 行程标题自动生成、导出图片/PDF（暂不实现）
+
+> 收藏 / 取消收藏已取消，不在本项目范围内；行程按不可变快照处理，不提供编辑接口。
 
 ### 3. 对话历史
 
@@ -177,9 +178,8 @@ ermiao.travelserver
 
 ### 5. 个人中心
 
-- [ ] 统计接口：收藏数、足迹数、生成行程数（`ProfileView.vue:5-9` 现在写死）
+- [ ] 统计接口：足迹数、生成行程数（`ProfileView.vue:5-9` 现在写死）
 - [ ] 用户信息接口（`ProfileView.vue:46-49` 写死昵称/ID/等级）
-- [ ] 我的收藏列表
 - [ ] 足迹打卡：`user_footprint`
 - [ ] 前端「我的」页接入真实数据
 
@@ -210,7 +210,6 @@ travel_plan     (id, user_id, city, days, budget, title, content_json, status, c
 chat_session    (id, user_id, title, created_at, updated_at)
 chat_message    (id, session_id, role, content, token_count, created_at)
 city            (id, name, province, cover_url, hot, description, status)
-user_favorite   (id, user_id, target_type, target_id, created_at)
 user_footprint  (id, user_id, city_id, visited_at)
 llm_call_log    (id, user_id, scene, model, prompt_tokens, completion_tokens, duration_ms, success, created_at)
 ```
@@ -233,11 +232,10 @@ GET    /api/users/me/stats
 GET    /api/cities
 GET    /api/cities/hot
 
-POST   /api/plans                 # 生成并存档行程
-GET    /api/plans?page=&size=
-GET    /api/plans/{id}
-DELETE /api/plans/{id}
-POST   /api/plans/{id}/favorite
+POST   /api/travel/recommend      # 生成并存档行程
+GET    /api/travel/plans?page=&size=
+GET    /api/travel/plans/{id}
+DELETE /api/travel/plans/{id}
 
 GET    /api/chat/sessions
 GET    /api/chat/sessions/{id}/messages
@@ -280,8 +278,8 @@ POST   /api/chat/stream           # SSE
 - [x] 新增登录/注册页 + 路由守卫
 - [ ] 「我的」页接真实用户信息与统计
 - [ ] 首页城市列表改为后端接口
-- [ ] 详情页改为按 id 查询
-- [ ] 新增「我的行程」列表页（分页、删除、收藏）
+- [x] 详情页改为按 id 查询
+- [x] 新增「我的行程」列表页（分页、删除）
 - [ ] 对话页支持 `conversationId` 与历史记录
 - [x] 部署方式确定：nginx 分离部署
 
@@ -290,7 +288,7 @@ POST   /api/chat/stream           # SSE
 ## 验收清单（全部完成后应具备）
 
 - [ ] 有用户体系：注册、登录、JWT 鉴权、数据隔离
-- [ ] 有完整 CRUD：行程、对话、城市、收藏
+- [ ] 有完整的数据持久化与查询：行程、对话、城市
 - [ ] 有数据库版本管理（Flyway）与索引设计
 - [ ] 有 Redis 缓存与接口限流
 - [ ] 有统一异常体系、错误码、traceId 日志
@@ -307,7 +305,7 @@ POST   /api/chat/stream           # SSE
 | 阶段 | 内容 | 粗略时间 |
 |---|---|---|
 | P0 | 换 key、git 初始化、定版本、配置拆分、异常/返回重构、接 MySQL + Flyway、Swagger | 1~2 天 |
-| P1 | 用户 + JWT 鉴权、行程 CRUD、前端登录/列表/详情 | 3~5 天 |
+| P1 | 用户 + JWT 鉴权、行程生成/列表/详情/删除、前端登录/列表/详情 | 3~5 天 |
 | P2 | 对话持久化 + 多轮、城市接口 + Redis 缓存、个人中心统计 | 3~5 天 |
 | P3 | 限流/用量统计、测试、Docker/CI、README | 2~3 天 |
 | 可选 | 管理端、文件上传、消息队列异步生成 | 按兴趣 |

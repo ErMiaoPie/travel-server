@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import { getToken } from '../api/http'
-import { hasResult } from '../stores/travel'
 
 const routes = [
   {
@@ -9,6 +8,12 @@ const routes = [
     name: 'home',
     component: HomeView,
     meta: { tab: true, title: '主页', requiresAuth: true },
+  },
+  {
+    path: '/plans',
+    name: 'plans',
+    component: () => import('../views/PlansView.vue'),
+    meta: { tab: true, title: '我的行程', requiresAuth: true },
   },
   {
     path: '/chat',
@@ -62,8 +67,8 @@ router.beforeEach((to) => {
   if (to.meta.guestOnly && token) {
     return { name: 'home' }
   }
-  // 没有生成过行程时，直接访问详情页回退到主页
-  if (to.name === 'detail' && !hasResult()) {
+  // 详情页必须带行程 ID
+  if (to.name === 'detail' && !to.query.id) {
     return { name: 'home' }
   }
   return true

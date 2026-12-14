@@ -129,8 +129,11 @@ npm run dev
 | POST | `/api/auth/login` | 登录，返回 JWT 与用户信息 |
 | GET | `/api/users/me` | 当前登录用户（需登录） |
 | PUT | `/api/users/me` | 修改昵称 / 头像 URL（需登录） |
-| POST | `/api/travel/recommend` | 根据城市 / 天数 / 预算生成行程（需登录） |
+| POST | `/api/travel/recommend` | 生成并保存行程，返回含 planId 的行程详情（需登录） |
 | POST | `/api/travel/chat` | SSE 流式 AI 对话（需登录） |
+| GET | `/api/travel/plans?page=&size=` | 分页查询我的行程（需登录） |
+| GET | `/api/travel/plans/{id}` | 行程详情（需登录） |
+| DELETE | `/api/travel/plans/{id}` | 删除行程，逻辑删除（需登录） |
 | GET | `/actuator/health` | 健康检查 |
 | GET | `/actuator/info` | 应用信息 |
 
@@ -152,7 +155,7 @@ TOKEN=$(curl -s -X POST $BASE/api/auth/login \
   -d '{"username":"traveler01","password":"123456"}' \
   | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
 
-# 3. 访问受保护接口
+# 3. 生成并保存行程（响应 data.id 即 planId）
 curl -X POST $BASE/api/travel/recommend \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $TOKEN" \
@@ -163,9 +166,16 @@ curl -N -X POST $BASE/api/travel/chat \
   -H "Authorization: Bearer $TOKEN" \
   -d '{"message":"帮我规划一个杭州三日游"}'
 
-# 4. 当前用户
+# 4. 我的行程：分页 / 详情 / 删除
+curl "$BASE/api/travel/plans?page=1&size=10" -H "Authorization: Bearer $TOKEN"
+curl "$BASE/api/travel/plans/1" -H "Authorization: Bearer $TOKEN"
+curl -X DELETE "$BASE/api/travel/plans/1" -H "Authorization: Bearer $TOKEN"
+
+# 5. 当前用户
 curl $BASE/api/users/me -H "Authorization: Bearer $TOKEN"
 ```
+
+> Windows Git Bash 下 curl 直接传中文可能因终端编码变成非 UTF-8，导致 400「请求体格式错误」。可把请求体保存为 UTF-8 JSON 文件后用 `--data-binary @body.json`，或改用 PowerShell / IDEA HTTP Client。
 
 ## API 文档
 

@@ -6,12 +6,17 @@ import ermiao.travelserver.client.LlmClient;
 import ermiao.travelserver.client.PromptLoader;
 import ermiao.travelserver.common.ErrorCode;
 import ermiao.travelserver.common.TraceConstants;
+import ermiao.travelserver.common.UserStatus;
 import ermiao.travelserver.config.LlmProperties;
+import ermiao.travelserver.entity.SysUser;
 import ermiao.travelserver.exception.BusinessException;
+import ermiao.travelserver.mapper.SysUserMapper;
 import ermiao.travelserver.response.StreamChunk;
 import ermiao.travelserver.response.StreamDone;
 import ermiao.travelserver.response.StreamError;
+import ermiao.travelserver.response.TravelPlanDetailResponse;
 import ermiao.travelserver.response.TravelRecommend;
+import ermiao.travelserver.service.TravelPlanService;
 import ermiao.travelserver.service.TravelService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -39,9 +44,13 @@ public class TravelServiceImpl implements TravelService {
     private final ObjectMapper objectMapper;
     private final ThreadPoolTaskExecutor llmStreamExecutor;
     private final ThreadPoolTaskScheduler sseHeartbeatScheduler;
+    private final SysUserMapper userMapper;
+    private final TravelPlanService travelPlanService;
 
     @Override
-    public TravelRecommend recommend(String city, Integer days, BigDecimal budget) {
+    public TravelPlanDetailResponse recommend(Long userId, String city, Integer days, BigDecimal budget) {
+        requireActiveUser(userId);
+
         String prompt = promptLoader.travelPlanPrompt(city, budget, days);
         String response;
         try {
@@ -50,7 +59,10 @@ public class TravelServiceImpl implements TravelService {
             log.error("生成旅行规划失败, city={}, days={}, budget={}", city, days, budget, e);
             throw new BusinessException(ErrorCode.LLM_CALL_FAILED, e);
         }
-        return parseResponse(response);
+        TravelRecommend recommend = parseResponse(response);
+
+        // 落库失败直接抛出，不能吞异常：否则前端拿不到 planId，用户以为已保存
+        return travelPlanService.saveGenerated(userId, city, days, budget, recommend);
     }
 
     @Override
@@ -168,5 +180,16 @@ public class TravelServiceImpl implements TravelService {
             log.error("解析 LLM 返回 JSON 失败", e);
             throw new BusinessException(ErrorCode.LLM_RESPONSE_INVALID, e);
         }
+    }
+
+    private SysUser requireActiveUser(Long userId) {
+        SysUser user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        if (!UserStatus.ACTIVE.name().equals(user.getStatus())) {
+            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
+        }
+        return user;
     }
 }

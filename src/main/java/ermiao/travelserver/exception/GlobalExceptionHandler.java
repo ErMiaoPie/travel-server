@@ -12,6 +12,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
@@ -42,6 +43,13 @@ public class GlobalExceptionHandler {
         log.warn("请求体解析失败: {}", e.getMessage());
         return json(HttpStatus.BAD_REQUEST.value(),
                 Result.fail(HttpStatus.BAD_REQUEST.value(), "请求体格式错误"));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Result<Void>> handleTypeMismatchException(MethodArgumentTypeMismatchException e) {
+        log.warn("参数类型错误: name={}, value={}", e.getName(), e.getValue());
+        return json(HttpStatus.BAD_REQUEST.value(),
+                Result.fail(HttpStatus.BAD_REQUEST.value(), "参数格式错误: " + e.getName()));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { requestRecommend } from '../api/travel'
-import { saveTravelPlan, travelState } from '../stores/travel'
+import { saveTravelRequest, travelState } from '../stores/travel'
 
 const router = useRouter()
 
@@ -110,8 +110,11 @@ async function handleSubmit() {
   startLoading()
   try {
     const result = await requestRecommend(request)
-    saveTravelPlan(request, result)
-    router.push('/detail')
+    if (!result?.id) {
+      throw new Error('行程保存失败，请稍后重试')
+    }
+    saveTravelRequest(request)
+    router.push({ name: 'detail', query: { id: result.id } })
   } catch (error) {
     errorMessage.value = error?.message || '生成行程失败，请稍后重试'
   } finally {
