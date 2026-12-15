@@ -113,6 +113,9 @@ npm run dev
 | `DB_USERNAME` | 数据库用户名 | `root` |
 | `DB_PASSWORD` | 数据库密码 | 空 |
 | `JWT_SECRET` | JWT 签名密钥（Base64，解码后至少 32 字节） | 空（local 在 `application-local.yaml` 配置） |
+| `REDIS_HOST` | Redis 地址 | `127.0.0.1` |
+| `REDIS_PORT` | Redis 端口 | `6379` |
+| `REDIS_PASSWORD` | Redis 密码 | 空 |
 | `SPRING_PROFILES_ACTIVE` | 激活的配置 profile（生产建议 `prod`） | `local` |
 
 配置 profile：
@@ -120,6 +123,8 @@ npm run dev
 - `local`（默认）：个人本地开发，密钥/数据库密码放在根目录 `application-local.yaml`（已 gitignore）
 - `dev`：开发环境，业务包 DEBUG 日志、health 展示详情
 - `prod`：生产环境，数据库配置强制从环境变量读取，仅监听 `127.0.0.1`
+
+Redis 用于缓存城市列表 / 热门城市（默认 TTL 30 分钟，可通过 `city.cache-ttl` 调整）；Redis 不可用时接口会自动降级查数据库，不影响启动和访问。
 
 ## 接口
 
@@ -129,11 +134,17 @@ npm run dev
 | POST | `/api/auth/login` | 登录，返回 JWT 与用户信息 |
 | GET | `/api/users/me` | 当前登录用户（需登录） |
 | PUT | `/api/users/me` | 修改昵称 / 头像 URL（需登录） |
+| GET | `/api/users/me/stats` | 个人统计：足迹城市数、生成行程数、等级（需登录） |
+| GET | `/api/users/me/footprints` | 我的足迹列表（需登录） |
+| POST | `/api/users/me/footprints` | 城市足迹打卡，重复打卡幂等（需登录） |
+| DELETE | `/api/users/me/footprints/{cityId}` | 取消城市足迹（需登录） |
 | POST | `/api/travel/recommend` | 生成并保存行程，返回含 planId 的行程详情（需登录） |
 | POST | `/api/travel/chat` | SSE 流式 AI 对话，可选 `conversationId` 续聊（需登录） |
 | GET | `/api/chat/sessions?page=&size=` | 分页查询我的对话会话（需登录） |
 | GET | `/api/chat/sessions/{id}/messages` | 查询会话历史消息（需登录） |
 | DELETE | `/api/chat/sessions/{id}` | 删除会话，逻辑删除（需登录） |
+| GET | `/api/cities` | 城市列表（需登录，Redis 缓存） |
+| GET | `/api/cities/hot` | 热门城市（需登录，Redis 缓存） |
 | GET | `/api/travel/plans?page=&size=` | 分页查询我的行程（需登录） |
 | GET | `/api/travel/plans/{id}` | 行程详情（需登录） |
 | DELETE | `/api/travel/plans/{id}` | 删除行程，逻辑删除（需登录） |
@@ -179,8 +190,21 @@ curl "$BASE/api/travel/plans?page=1&size=10" -H "Authorization: Bearer $TOKEN"
 curl "$BASE/api/travel/plans/1" -H "Authorization: Bearer $TOKEN"
 curl -X DELETE "$BASE/api/travel/plans/1" -H "Authorization: Bearer $TOKEN"
 
-# 5. 当前用户
+# 5. 当前用户与个人中心
 curl $BASE/api/users/me -H "Authorization: Bearer $TOKEN"
+curl $BASE/api/users/me/stats -H "Authorization: Bearer $TOKEN"
+
+# 足迹打卡 / 列表 / 取消（cityId 来自 /api/cities 返回的 id）
+curl -X POST $BASE/api/users/me/footprints \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"cityId":1}'
+curl $BASE/api/users/me/footprints -H "Authorization: Bearer $TOKEN"
+curl -X DELETE $BASE/api/users/me/footprints/1 -H "Authorization: Bearer $TOKEN"
+
+# 6. 城市基础数据
+curl $BASE/api/cities -H "Authorization: Bearer $TOKEN"
+curl $BASE/api/cities/hot -H "Authorization: Bearer $TOKEN"
 ```
 
 > Windows Git Bash 下 curl 直接传中文可能因终端编码变成非 UTF-8，导致 400「请求体格式错误」。可把请求体保存为 UTF-8 JSON 文件后用 `--data-binary @body.json`，或改用 PowerShell / IDEA HTTP Client。

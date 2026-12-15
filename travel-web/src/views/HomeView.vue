@@ -1,26 +1,13 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
+import { fetchCities } from '../api/cities'
 import { requestRecommend } from '../api/travel'
 import { saveTravelRequest, travelState } from '../stores/travel'
 
 const router = useRouter()
 
-const CITIES = [
-  '北京',
-  '上海',
-  '成都',
-  '杭州',
-  '西安',
-  '重庆',
-  '三亚',
-  '厦门',
-  '大理',
-  '长沙',
-  '南京',
-  '青岛',
-]
 const BUDGET_PRESETS = [3000, 5000, 8000, 12000, 20000]
 const LOADING_TEXTS = [
   '正在分析目的地特色…',
@@ -34,10 +21,29 @@ const city = ref(travelState.request?.city || '')
 const budget = ref(travelState.request?.budget ? String(travelState.request.budget) : '5000')
 const days = ref(travelState.request?.days || 3)
 
+const cities = ref([])
+const citiesLoading = ref(true)
+const citiesError = ref('')
+
 const loading = ref(false)
 const errorMessage = ref('')
 const loadingText = ref(LOADING_TEXTS[0])
 let loadingTimer = null
+
+async function loadCities() {
+  citiesLoading.value = true
+  citiesError.value = ''
+  try {
+    const data = await fetchCities()
+    cities.value = Array.isArray(data) ? data : []
+  } catch (error) {
+    citiesError.value = error?.message || '加载城市列表失败，请稍后重试'
+  } finally {
+    citiesLoading.value = false
+  }
+}
+
+onMounted(loadCities)
 
 const budgetNumber = computed(() => Number(budget.value))
 const activePreset = computed(
@@ -149,16 +155,22 @@ async function handleSubmit() {
             <span class="label-main"><span class="label-dot"></span>目的地</span>
             <span class="field-hint">选择想去的城市</span>
           </div>
-          <div class="city-grid">
+          <div v-if="citiesLoading" class="city-state">正在加载城市列表…</div>
+          <div v-else-if="citiesError" class="city-state city-state-error">
+            <span>{{ citiesError }}</span>
+            <button type="button" class="city-retry" @click="loadCities">重试</button>
+          </div>
+          <div v-else-if="!cities.length" class="city-state">暂无可选城市</div>
+          <div v-else class="city-grid">
             <button
-              v-for="item in CITIES"
-              :key="item"
+              v-for="item in cities"
+              :key="item.id"
               type="button"
               class="city-chip"
-              :class="{ selected: city === item }"
-              @click="selectCity(item)"
+              :class="{ selected: city === item.name }"
+              @click="selectCity(item.name)"
             >
-              {{ item }}
+              {{ item.name }}
             </button>
           </div>
         </div>
@@ -425,6 +437,36 @@ async function handleSubmit() {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.city-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 92px;
+  padding: 14px;
+  border-radius: 13px;
+  background: var(--surface-soft);
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.city-state-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.city-retry {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand-deep);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(16, 43, 52, 0.06);
 }
 
 .city-chip {

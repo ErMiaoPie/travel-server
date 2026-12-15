@@ -72,7 +72,7 @@
 - [x] `mysql-connector-j`
 - [x] `flyway-core` + `flyway-mysql`
 - [x] ORM：`mybatis-plus-spring-boot3-starter`
-- [ ] `spring-boot-starter-data-redis`
+- [x] `spring-boot-starter-data-redis`
 - [x] `spring-boot-starter-security`
 - [x] `jjwt-api` / `jjwt-impl` / `jjwt-jackson`
 - [ ] `springdoc-openapi-starter-webmvc-ui`
@@ -170,18 +170,18 @@ ermiao.travelserver
 
 ### 4. 城市与基础数据
 
-- [ ] 建表 `city`
-- [ ] 城市列表 / 热门城市接口
-- [ ] 首页城市列表改为后端返回（替换 `HomeView.vue:10-23` 写死的列表）
-- [ ] Redis 缓存城市列表 / 热门城市
+- [x] 建表 `city`
+- [x] 城市列表 / 热门城市接口
+- [x] 首页城市列表改为后端返回（替换 `HomeView.vue:10-23` 写死的列表）
+- [x] Redis 缓存城市列表 / 热门城市
 - [ ] `[可选]` 城市详情、景点数据
 
 ### 5. 个人中心
 
-- [ ] 统计接口：足迹数、生成行程数（`ProfileView.vue:5-9` 现在写死）
-- [ ] 用户信息接口（`ProfileView.vue:46-49` 写死昵称/ID/等级）
-- [ ] 足迹打卡：`user_footprint`
-- [ ] 前端「我的」页接入真实数据
+- [x] 统计接口：足迹数、生成行程数（`ProfileView.vue:5-9` 现在写死）
+- [x] 用户信息接口（`ProfileView.vue:46-49` 写死昵称/ID/等级）
+- [x] 足迹打卡：`user_footprint`
+- [x] 前端「我的」页接入真实数据
 
 ### 6. LLM 用量与防护
 
@@ -228,6 +228,9 @@ POST   /api/auth/login
 GET    /api/users/me
 PUT    /api/users/me
 GET    /api/users/me/stats
+GET    /api/users/me/footprints
+POST   /api/users/me/footprints
+DELETE /api/users/me/footprints/{cityId}
 
 GET    /api/cities
 GET    /api/cities/hot
@@ -274,11 +277,11 @@ POST   /api/travel/chat           # SSE（可选 conversationId）
 
 ## 前端配套（travel-web）
 
-- [ ] `src/api/` 扩展：auth / plans / chat sessions / cities
+- [x] `src/api/` 扩展：auth / plans / chat sessions / cities
 - [x] 请求统一注入 `Authorization: Bearer <token>`
 - [x] 新增登录/注册页 + 路由守卫
-- [ ] 「我的」页接真实用户信息与统计
-- [ ] 首页城市列表改为后端接口
+- [x] 「我的」页接真实用户信息与统计
+- [x] 首页城市列表改为后端接口
 - [x] 详情页改为按 id 查询
 - [x] 新增「我的行程」列表页（分页、删除）
 - [x] 对话页支持 `conversationId` 与历史记录

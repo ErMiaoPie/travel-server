@@ -16,6 +16,19 @@ spring:
     # 库里已有表时也能平滑接入；baseline 设为 0，保证 V1 迁移仍会执行
     baseline-on-migrate: true
     baseline-version: 0
+  data:
+    redis:
+      host: "${REDIS_HOST:127.0.0.1}"
+      port: "${REDIS_PORT:6379}"
+      password: "${REDIS_PASSWORD:}"
+      database: 0
+      # 连接/命令超时设短一些，Redis 不可用时快速降级到数据库
+      timeout: 2s
+      connect-timeout: 2s
+
+city:
+  # 城市列表 / 热门城市缓存过期时间
+  cache-ttl: 30m
 
 server:
   port: 8080

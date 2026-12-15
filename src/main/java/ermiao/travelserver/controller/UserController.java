@@ -3,6 +3,7 @@ package ermiao.travelserver.controller;
 import ermiao.travelserver.common.Result;
 import ermiao.travelserver.request.UpdateProfileRequest;
 import ermiao.travelserver.response.UserInfoResponse;
+import ermiao.travelserver.response.UserStatsResponse;
 import ermiao.travelserver.security.LoginUser;
 import ermiao.travelserver.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,5 +38,11 @@ public class UserController {
     public Result<UserInfoResponse> updateProfile(@AuthenticationPrincipal LoginUser loginUser,
                                                   @Valid @RequestBody UpdateProfileRequest request) {
         return Result.ok(userService.updateProfile(LoginUser.require(loginUser).id(), request));
+    }
+
+    @Operation(summary = "个人统计", description = "返回当前用户的足迹城市数、生成行程数以及等级称号")
+    @GetMapping("/me/stats")
+    public Result<UserStatsResponse> stats(@AuthenticationPrincipal LoginUser loginUser) {
+        return Result.ok(userService.getStats(LoginUser.require(loginUser).id()));
     }
 }

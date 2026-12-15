@@ -31,3 +31,11 @@ export function register({ username, password, nickname }) {
 export function fetchCurrentUser() {
   return requestJson('/api/users/me')
 }
+
+/**
+ * 当前用户统计（足迹数、行程数、等级）
+ * GET /api/users/me/stats
+ */
+export function fetchUserStats() {
+  return requestJson('/api/users/me/stats')
+}
