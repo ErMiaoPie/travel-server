@@ -3,7 +3,14 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import AppIcon from '../components/AppIcon.vue'
-import { chatState, clearChat, sendChatMessage, stopChat } from '../stores/chat'
+import { deleteChatSession, fetchChatMessages, fetchChatSessions } from '../api/chat'
+import {
+  chatState,
+  clearChat,
+  openConversation,
+  sendChatMessage,
+  stopChat,
+} from '../stores/chat'
 
 marked.setOptions({ gfm: true, breaks: true })
 
@@ -21,9 +28,21 @@ const QUICK_PROMPTS = [
   '一个人旅行要注意什么？',
 ]
 
+const SESSION_PAGE_SIZE = 20
+
 const draft = ref('')
 const scrollEl = ref(null)
 const inputEl = ref(null)
+
+const historyOpen = ref(false)
+const sessions = ref([])
+const sessionsLoading = ref(false)
+const sessionsError = ref('')
+const sessionPage = ref(1)
+const sessionPages = ref(0)
+const sessionTotal = ref(0)
+const loadingSessionId = ref(null)
+const deletingSessionId = ref(null)
 
 const sendDisabled = computed(() => !chatState.streaming && !draft.value.trim())
 
@@ -101,8 +120,92 @@ function onKeydown(event) {
   handleSend()
 }
 
-function handleClear() {
+function handleNewChat() {
   clearChat()
+  scrollToBottom()
+}
+
+function formatSessionTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16).replace('T', ' ')
+  const now = new Date()
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const sameDay = (a, b) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  if (sameDay(date, now)) return `今天 ${time}`
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (sameDay(date, yesterday)) return `昨天 ${time}`
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  if (date.getFullYear() === now.getFullYear()) return `${mm}-${dd} ${time}`
+  return `${date.getFullYear()}.${mm}.${dd}`
+}
+
+async function loadSessions(targetPage = 1, append = false) {
+  if (sessionsLoading.value) return
+  sessionsLoading.value = true
+  sessionsError.value = ''
+  try {
+    const result = await fetchChatSessions({ page: targetPage, size: SESSION_PAGE_SIZE })
+    const records = result?.records || []
+    sessions.value = append ? [...sessions.value, ...records] : records
+    sessionPage.value = Number(result?.page) || targetPage
+    sessionPages.value = Number(result?.pages) || 0
+    sessionTotal.value = Number(result?.total) || 0
+  } catch (error) {
+    sessionsError.value = error?.message || '加载历史会话失败，请稍后重试'
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+function openHistory() {
+  historyOpen.value = true
+  loadSessions(1, false)
+}
+
+function closeHistory() {
+  historyOpen.value = false
+}
+
+async function selectSession(session) {
+  if (loadingSessionId.value) return
+  if (chatState.streaming) stopChat()
+  loadingSessionId.value = session.id
+  sessionsError.value = ''
+  try {
+    const messages = await fetchChatMessages(session.id)
+    openConversation(session.id, messages || [])
+    historyOpen.value = false
+    scrollToBottom()
+  } catch (error) {
+    sessionsError.value = error?.message || '加载历史消息失败，请稍后重试'
+  } finally {
+    loadingSessionId.value = null
+  }
+}
+
+async function handleDeleteSession(session) {
+  if (deletingSessionId.value) return
+  const name = session.title || '未命名对话'
+  if (!window.confirm(`确定删除「${name}」吗？删除后不可恢复。`)) return
+
+  if (chatState.streaming && chatState.conversationId === session.id) stopChat()
+  deletingSessionId.value = session.id
+  sessionsError.value = ''
+  try {
+    await deleteChatSession(session.id)
+    if (chatState.conversationId === session.id) clearChat()
+    await loadSessions(1, false)
+  } catch (error) {
+    sessionsError.value = error?.message || '删除失败，请稍后重试'
+  } finally {
+    deletingSessionId.value = null
+  }
 }
 </script>
 
@@ -114,15 +217,19 @@ function handleClear() {
         <h1>AI 旅行助手</h1>
         <p><span class="online-dot"></span>在线 · 有问必答</p>
       </div>
-      <button
-        v-if="chatState.messages.length > 1"
-        class="icon-btn"
-        aria-label="清空对话"
-        @click="handleClear"
-      >
-        <AppIcon name="trash" :size="18" />
-      </button>
-      <span v-else class="head-spacer"></span>
+      <div class="head-actions">
+        <button class="icon-btn" aria-label="历史会话" @click="openHistory">
+          <AppIcon name="history" :size="18" />
+        </button>
+        <button
+          v-if="chatState.messages.length > 1 || chatState.conversationId"
+          class="icon-btn"
+          aria-label="开启新对话"
+          @click="handleNewChat"
+        >
+          <AppIcon name="plus" :size="18" />
+        </button>
+      </div>
     </header>
 
     <div ref="scrollEl" class="chat-scroll page-scroll">
@@ -202,11 +309,81 @@ function handleClear() {
       </div>
       <p class="composer-hint">内容由 AI 生成，仅供参考 · Enter 发送</p>
     </div>
+
+    <Transition name="fade">
+      <div v-if="historyOpen" class="history-mask" @click.self="closeHistory">
+        <aside class="history-panel">
+          <header class="history-head">
+            <div>
+              <h2>历史会话</h2>
+              <p>{{ sessionTotal ? `共 ${sessionTotal} 个会话` : '和 AI 的对话记录' }}</p>
+            </div>
+            <button class="icon-btn history-close" aria-label="关闭" @click="closeHistory">
+              <AppIcon name="close" :size="18" />
+            </button>
+          </header>
+
+          <p v-if="sessionsError" class="history-error">
+            <AppIcon name="alert" :size="14" />
+            <span>{{ sessionsError }}</span>
+          </p>
+
+          <div class="history-list page-scroll">
+            <div v-if="sessionsLoading && !sessions.length" class="history-state">
+              正在加载会话…
+            </div>
+            <div v-else-if="!sessions.length" class="history-state history-empty">
+              <span class="history-empty-icon"><AppIcon name="chat" :size="22" /></span>
+              <p>还没有历史会话，发一条消息试试吧</p>
+            </div>
+            <template v-else>
+              <article
+                v-for="session in sessions"
+                :key="session.id"
+                class="history-item"
+                :class="{ active: session.id === chatState.conversationId }"
+                role="button"
+                tabindex="0"
+                @click="selectSession(session)"
+                @keydown.enter.self="selectSession(session)"
+              >
+                <div class="history-item-main">
+                  <h3>{{ session.title || '未命名对话' }}</h3>
+                  <p>{{ formatSessionTime(session.updatedAt) }}</p>
+                </div>
+                <span v-if="loadingSessionId === session.id" class="history-loading">
+                  加载中…
+                </span>
+                <button
+                  class="history-delete"
+                  type="button"
+                  aria-label="删除会话"
+                  :disabled="deletingSessionId === session.id"
+                  @click.stop="handleDeleteSession(session)"
+                >
+                  <AppIcon name="trash" :size="15" />
+                </button>
+              </article>
+              <button
+                v-if="sessionPage < sessionPages"
+                class="history-more"
+                type="button"
+                :disabled="sessionsLoading"
+                @click="loadSessions(sessionPage + 1, true)"
+              >
+                {{ sessionsLoading ? '加载中…' : '加载更多' }}
+              </button>
+            </template>
+          </div>
+        </aside>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
 .chat-page {
+  position: relative;
   background: linear-gradient(180deg, #edf6f5 0%, var(--bg) 36%);
 }
 
@@ -261,8 +438,11 @@ function handleClear() {
   background: rgba(255, 255, 255, 0.75);
 }
 
-.head-spacer {
-  width: 38px;
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .chat-scroll {
@@ -609,5 +789,199 @@ function handleClear() {
   text-align: center;
   font-size: 10px;
   color: var(--ink-3);
+}
+
+/* 历史会话抽屉 */
+.history-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(16, 32, 39, 0.32);
+  backdrop-filter: blur(2px);
+}
+
+.history-panel {
+  width: 84%;
+  max-width: 340px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  box-shadow: -16px 0 40px rgba(13, 42, 50, 0.18);
+  animation: history-slide-in 0.2s ease;
+}
+
+@keyframes history-slide-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.history-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 16px 14px 18px;
+}
+
+.history-head h2 {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.history-head p {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.history-close {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.history-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 14px 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.history-error :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.history-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 18px;
+}
+
+.history-state {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.history-empty-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 12px 14px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.history-item.active {
+  border-color: rgba(15, 143, 138, 0.35);
+  background: #f7fcfb;
+}
+
+.history-item:focus-visible {
+  box-shadow:
+    0 0 0 2px rgba(15, 143, 138, 0.45),
+    var(--shadow-card);
+}
+
+.history-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-item-main h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.history-item-main p {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.history-loading {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--brand-deep);
+}
+
+.history-delete {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  background: var(--surface-soft);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.history-delete:active {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.history-delete:disabled {
+  opacity: 0.5;
+}
+
+.history-more {
+  margin: 4px auto 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand-deep);
+  font-size: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.history-more:disabled {
+  opacity: 0.5;
 }
 </style>

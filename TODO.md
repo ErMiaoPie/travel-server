@@ -127,7 +127,7 @@ ermiao.travelserver
 - [x] `request/ChatRequest.java`：`@NotBlank` + `@Size(max = 200)`，限制超长 prompt
 - [x] `response/TravelRecommend.java`：去掉 `success/error/response`，只保留 AI 返回结构；金额字段统一为 `BigDecimal`，解析后校验 `dailyItinerary`
 - [ ] `controller/TravelController.java`：按资源拆分（Auth / Plan / Chat / City）
-  - [x] 已拆出 `PlanController` / `ChatController`（保持 `/api/travel/*` 路径）
+  - [x] 已拆出 `RecommendController` / `ChatController`（保持 `/api/travel/*` 路径）
   - [x] `AuthController` 已补充；`CityController` 随 P2-4 补充
 - [ ] `TravelServerApplication.java`：按需加注解（当前无需改动；`@ConfigurationPropertiesScan` 已有，引入 mapper / job 后再加 `@MapperScan` / `@EnableScheduling`；未使用 `@Async`，不需要 `@EnableAsync`）
 - [x] 统一 SSE 事件模型（chunk / done / error 均带 `type` 字段；error 附带 `traceId`）
@@ -161,12 +161,12 @@ ermiao.travelserver
 
 ### 3. 对话历史
 
-- [ ] 建表 `chat_session`、`chat_message`
-- [ ] SSE 请求增加 `conversationId`
-- [ ] 多轮上下文（现在只有单轮，`TravelServiceImpl.java:90` 只传入当前 message）
-- [ ] 会话列表 / 历史消息 / 删除会话
-- [ ] 消息落库（role、content、token 数）
-- [ ] 前端：对话页支持历史会话
+- [x] 建表 `chat_session`、`chat_message`
+- [x] SSE 请求增加 `conversationId`
+- [x] 多轮上下文（现在只有单轮，`TravelServiceImpl.java:90` 只传入当前 message）
+- [x] 会话列表 / 历史消息 / 删除会话
+- [x] 消息落库（role、content、token 数）
+- [x] 前端：对话页支持历史会话
 
 ### 4. 城市与基础数据
 
@@ -239,7 +239,8 @@ DELETE /api/travel/plans/{id}
 
 GET    /api/chat/sessions
 GET    /api/chat/sessions/{id}/messages
-POST   /api/chat/stream           # SSE
+DELETE /api/chat/sessions/{id}
+POST   /api/travel/chat           # SSE（可选 conversationId）
 ```
 
 ---
@@ -280,7 +281,7 @@ POST   /api/chat/stream           # SSE
 - [ ] 首页城市列表改为后端接口
 - [x] 详情页改为按 id 查询
 - [x] 新增「我的行程」列表页（分页、删除）
-- [ ] 对话页支持 `conversationId` 与历史记录
+- [x] 对话页支持 `conversationId` 与历史记录
 - [x] 部署方式确定：nginx 分离部署
 
 ---

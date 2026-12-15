@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/travel")
 @RequiredArgsConstructor
-public class PlanController {
+public class RecommendController {
 
     private final TravelService travelService;
 

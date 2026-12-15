@@ -14,6 +14,7 @@ public enum ErrorCode {
     FORBIDDEN(403, "无权访问"),
     ACCOUNT_DISABLED(403, "账号已被禁用"),
     PLAN_NOT_FOUND(404, "行程不存在"),
+    SESSION_NOT_FOUND(404, "会话不存在"),
     USERNAME_EXISTS(409, "用户名已被占用"),
     INTERNAL_ERROR(500, "服务器内部错误"),
     LLM_CALL_FAILED(502, "AI 服务暂时不可用，请稍后重试"),

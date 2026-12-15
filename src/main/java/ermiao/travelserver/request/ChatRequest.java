@@ -2,6 +2,7 @@ package ermiao.travelserver.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -12,4 +13,8 @@ public class ChatRequest {
     @NotBlank(message = "消息不能为空")
     @Size(max = 200, message = "消息长度不能超过200个字符")
     private String message;
+
+    @Schema(description = "会话 ID：不传表示新建会话，传入已有会话 ID 表示继续该会话", example = "1")
+    @Positive(message = "会话 ID 不合法")
+    private Long conversationId;
 }

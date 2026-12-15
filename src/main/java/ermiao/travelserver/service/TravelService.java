@@ -16,7 +16,9 @@ public interface TravelService {
     TravelPlanDetailResponse recommend(Long userId, String city, Integer days, BigDecimal budget);
 
     /**
-     * SSE 流式对话。
+     * SSE 流式对话（支持多轮上下文）。
+     * <p>
+     * conversationId 为 null 时新建会话；不为 null 时继续已有会话（校验归属）。
      */
-    SseEmitter chat(String message);
+    SseEmitter chat(Long userId, Long conversationId, String message);
 }

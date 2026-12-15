@@ -18,10 +18,16 @@ export async function requestRecommend({ city, days, budget }) {
 /**
  * AI 流式对话
  * POST /api/travel/chat （text/event-stream）
- * 服务端事件格式：{"type":"chunk","content":"..."} / {"done":true} / {"error":"..."}
+ * 请求体：{ message, conversationId? }，不传 conversationId 由服务端新建会话
+ * 服务端事件格式：
+ *   {"type":"session","conversationId":1}
+ *   {"type":"chunk","content":"..."}
+ *   {"type":"done","done":true,"conversationId":1}
+ *   {"type":"error","error":"...","traceId":"..."}
  */
-export async function streamChat(message, { onChunk, signal } = {}) {
+export async function streamChat(message, { conversationId, onChunk, onSession, signal } = {}) {
   let response
+  const body = conversationId != null ? { message, conversationId } : { message }
   try {
     response = await fetch('/api/travel/chat', {
       method: 'POST',
@@ -29,7 +35,7 @@ export async function streamChat(message, { onChunk, signal } = {}) {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
       }),
-      body: JSON.stringify({ message }),
+      body: JSON.stringify(body),
       signal,
     })
   } catch (error) {
@@ -85,7 +91,12 @@ export async function streamChat(message, { onChunk, signal } = {}) {
     if (payload.error) {
       throw new Error(payload.error)
     }
+    if (payload.type === 'session' && payload.conversationId != null) {
+      onSession?.(payload.conversationId)
+      return
+    }
     if (payload.done) {
+      if (payload.conversationId != null) onSession?.(payload.conversationId)
       finished = true
       return
     }

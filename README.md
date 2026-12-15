@@ -130,7 +130,10 @@ npm run dev
 | GET | `/api/users/me` | 当前登录用户（需登录） |
 | PUT | `/api/users/me` | 修改昵称 / 头像 URL（需登录） |
 | POST | `/api/travel/recommend` | 生成并保存行程，返回含 planId 的行程详情（需登录） |
-| POST | `/api/travel/chat` | SSE 流式 AI 对话（需登录） |
+| POST | `/api/travel/chat` | SSE 流式 AI 对话，可选 `conversationId` 续聊（需登录） |
+| GET | `/api/chat/sessions?page=&size=` | 分页查询我的对话会话（需登录） |
+| GET | `/api/chat/sessions/{id}/messages` | 查询会话历史消息（需登录） |
+| DELETE | `/api/chat/sessions/{id}` | 删除会话，逻辑删除（需登录） |
 | GET | `/api/travel/plans?page=&size=` | 分页查询我的行程（需登录） |
 | GET | `/api/travel/plans/{id}` | 行程详情（需登录） |
 | DELETE | `/api/travel/plans/{id}` | 删除行程，逻辑删除（需登录） |
@@ -165,6 +168,11 @@ curl -N -X POST $BASE/api/travel/chat \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $TOKEN" \
   -d '{"message":"帮我规划一个杭州三日游"}'
+
+# 对话历史：会话列表 / 历史消息 / 删除会话
+curl "$BASE/api/chat/sessions?page=1&size=20" -H "Authorization: Bearer $TOKEN"
+curl "$BASE/api/chat/sessions/1/messages" -H "Authorization: Bearer $TOKEN"
+curl -X DELETE "$BASE/api/chat/sessions/1" -H "Authorization: Bearer $TOKEN"
 
 # 4. 我的行程：分页 / 详情 / 删除
 curl "$BASE/api/travel/plans?page=1&size=10" -H "Authorization: Bearer $TOKEN"

@@ -84,7 +84,14 @@ public class LlmClient {
      * 非流式调用。仅对网络异常按 {@code llm.max-retries} 重试；HTTP 4xx/5xx 不重试。
      */
     public String chat(String sysPrompt, String userPrompt) {
-        Request request = buildRequest(sysPrompt, userPrompt, false);
+        return chat(sysPrompt, List.of(new LlmMessage("user", userPrompt == null ? "" : userPrompt)));
+    }
+
+    /**
+     * 非流式多轮调用：messages 按时间正序排列，已包含本轮用户消息。
+     */
+    public String chat(String sysPrompt, List<LlmMessage> messages) {
+        Request request = buildRequest(sysPrompt, messages, false);
         int attempts = Math.max(0, properties.getMaxRetries()) + 1;
         IOException lastError = null;
         for (int attempt = 1; attempt <= attempts; attempt++) {
@@ -111,12 +118,23 @@ public class LlmClient {
     }
 
     /**
-     * 流式调用。每收到一段内容就回调 onChunk；session 可用于外部取消（客户端断开、SSE 超时）。
+     * 流式调用（单轮）。每收到一段内容就回调 onChunk；session 可用于外部取消（客户端断开、SSE 超时）。
      * 流式请求不做自动重试，避免已经输出的内容重复。
      */
     public String chatStream(String sysPrompt, String userPrompt,
                              Consumer<String> onChunk, StreamSession session) throws IOException {
-        Request request = buildRequest(sysPrompt, userPrompt, true);
+        return chatStream(sysPrompt,
+                List.of(new LlmMessage("user", userPrompt == null ? "" : userPrompt)),
+                onChunk, session);
+    }
+
+    /**
+     * 流式多轮调用：messages 按时间正序排列，已包含本轮用户消息。
+     * 返回模型完整回复文本（供调用方落库），同时每段增量内容通过 onChunk 实时回调。
+     */
+    public String chatStream(String sysPrompt, List<LlmMessage> messages,
+                             Consumer<String> onChunk, StreamSession session) throws IOException {
+        Request request = buildRequest(sysPrompt, messages, true);
         Call call = httpClient.newCall(request);
         if (session != null) {
             session.attach(call);
@@ -181,8 +199,8 @@ public class LlmClient {
         return answer.toString();
     }
 
-    private Request buildRequest(String sysPrompt, String userPrompt, boolean stream) {
-        String payload = buildRequestBody(sysPrompt, userPrompt, stream);
+    private Request buildRequest(String sysPrompt, List<LlmMessage> messages, boolean stream) {
+        String payload = buildRequestBody(sysPrompt, messages, stream);
         Request.Builder builder = new Request.Builder()
                 .url(properties.getBaseUrl() + "/chat/completions")
                 .addHeader("Content-Type", "application/json")
@@ -197,12 +215,20 @@ public class LlmClient {
     /**
      * 用 Jackson 构建请求体，替代原手写 JSON 字符串拼接和 escapeJson。
      */
-    private String buildRequestBody(String sysPrompt, String userPrompt, boolean stream) {
+    private String buildRequestBody(String sysPrompt, List<LlmMessage> history, boolean stream) {
         List<Map<String, String>> messages = new ArrayList<>();
         if (sysPrompt != null && !sysPrompt.isEmpty()) {
             messages.add(message("system", sysPrompt));
         }
-        messages.add(message("user", userPrompt == null ? "" : userPrompt));
+        if (history != null) {
+            for (LlmMessage item : history) {
+                if (item == null || item.content() == null || item.content().isEmpty()) {
+                    continue;
+                }
+                String role = item.role() == null ? "user" : item.role();
+                messages.add(message(role, item.content()));
+            }
+        }
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getModel());

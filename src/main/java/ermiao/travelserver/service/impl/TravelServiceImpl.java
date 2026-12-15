@@ -3,7 +3,9 @@ package ermiao.travelserver.service.impl;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ermiao.travelserver.client.LlmClient;
+import ermiao.travelserver.client.LlmMessage;
 import ermiao.travelserver.client.PromptLoader;
+import ermiao.travelserver.common.ChatRole;
 import ermiao.travelserver.common.ErrorCode;
 import ermiao.travelserver.common.TraceConstants;
 import ermiao.travelserver.common.UserStatus;
@@ -14,8 +16,10 @@ import ermiao.travelserver.mapper.SysUserMapper;
 import ermiao.travelserver.response.StreamChunk;
 import ermiao.travelserver.response.StreamDone;
 import ermiao.travelserver.response.StreamError;
+import ermiao.travelserver.response.StreamSessionMeta;
 import ermiao.travelserver.response.TravelPlanDetailResponse;
 import ermiao.travelserver.response.TravelRecommend;
+import ermiao.travelserver.service.ChatHistoryService;
 import ermiao.travelserver.service.TravelPlanService;
 import ermiao.travelserver.service.TravelService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ScheduledFuture;
 
 @Service
@@ -46,6 +52,7 @@ public class TravelServiceImpl implements TravelService {
     private final ThreadPoolTaskScheduler sseHeartbeatScheduler;
     private final SysUserMapper userMapper;
     private final TravelPlanService travelPlanService;
+    private final ChatHistoryService chatHistoryService;
 
     @Override
     public TravelPlanDetailResponse recommend(Long userId, String city, Integer days, BigDecimal budget) {
@@ -66,55 +73,75 @@ public class TravelServiceImpl implements TravelService {
     }
 
     @Override
-    public SseEmitter chat(String message) {
+    public SseEmitter chat(Long userId, Long conversationId, String message) {
+        requireActiveUser(userId);
+        // 同步完成会话校验/创建、用户消息落库与上下文加载：
+        // 参数或归属错误可以直接走统一 JSON 异常响应，而不是在 SSE 流里报错
+        ChatHistoryService.ChatContext context =
+                chatHistoryService.prepareChat(userId, conversationId, message);
+
         SseEmitter emitter = new SseEmitter(llmProperties.getStreamTimeoutMs());
-        LlmClient.StreamSession session = new LlmClient.StreamSession();
+        LlmClient.StreamSession streamSession = new LlmClient.StreamSession();
         // TraceIdFilter 在请求线程返回后就会清理 MDC，异步线程需要手动传递
         String traceId = MDC.get(TraceConstants.TRACE_ID);
 
         // SSE 超时时取消上游 LLM 调用，避免客户端已断开而模型继续空跑
         emitter.onTimeout(() -> {
             log.warn("SSE 超时（{}ms），取消上游 LLM 调用", llmProperties.getStreamTimeoutMs());
-            session.cancel();
+            streamSession.cancel();
             emitter.complete();
         });
-        emitter.onError(ex -> session.cancel());
-        emitter.onCompletion(session::cancel);
+        emitter.onError(ex -> streamSession.cancel());
+        emitter.onCompletion(streamSession::cancel);
 
         try {
-            llmStreamExecutor.execute(() -> streamChat(emitter, session, message, traceId));
+            llmStreamExecutor.execute(() -> streamChat(emitter, streamSession, context, traceId));
         } catch (TaskRejectedException e) {
             // 线程池已满或正在关闭：不无限堆积任务，直接以脱敏错误事件结束
             log.warn("LLM 流式线程池拒绝任务, traceId={}", traceId);
-            sendError(emitter, session, ErrorCode.SERVICE_BUSY.getMessage(), traceId);
+            sendError(emitter, streamSession, ErrorCode.SERVICE_BUSY.getMessage(), traceId);
             emitter.complete();
         }
         return emitter;
     }
 
-    private void streamChat(SseEmitter emitter, LlmClient.StreamSession session, String message, String traceId) {
+    private void streamChat(SseEmitter emitter, LlmClient.StreamSession streamSession,
+                            ChatHistoryService.ChatContext context, String traceId) {
         if (traceId != null) {
             MDC.put(TraceConstants.TRACE_ID, traceId);
         }
         ScheduledFuture<?> heartbeat = null;
         try {
-            heartbeat = startHeartbeat(emitter, session);
-            String sysPrompt = promptLoader.chatSystemPrompt();
-            llmClient.chatStream(sysPrompt, message,
-                    content -> sendData(emitter, new StreamChunk().of(content), session),
-                    session);
+            heartbeat = startHeartbeat(emitter, streamSession);
+            // 先把会话 ID 告知客户端，新会话在流式输出过程中也能继续提问 / 刷新历史列表
+            sendData(emitter, new StreamSessionMeta().of(context.conversationId()), streamSession);
 
-            sendData(emitter, new StreamDone().of(), session);
+            String sysPrompt = promptLoader.chatSystemPrompt();
+            List<LlmMessage> llmMessages = context.messages().stream()
+                    .filter(item -> !ChatRole.SYSTEM.name().equals(item.getRole()))
+                    .map(item -> new LlmMessage(toLlmRole(item.getRole()), item.getContent()))
+                    .toList();
+            String answer = llmClient.chatStream(sysPrompt, llmMessages,
+                    content -> sendData(emitter, new StreamChunk().of(content), streamSession),
+                    streamSession);
+
+            if (streamSession.isCancelled()) {
+                // 客户端已断开或超时：不保存未完成的回复，避免污染下一轮上下文
+                log.info("SSE 连接已结束，未保存未完成的助手回复: conversationId={}", context.conversationId());
+                return;
+            }
+            chatHistoryService.saveAssistantMessage(context.conversationId(), answer);
+            sendData(emitter, new StreamDone().of(context.conversationId()), streamSession);
             emitter.complete();
         } catch (Exception e) {
-            if (session.isCancelled()) {
+            if (streamSession.isCancelled()) {
                 // 客户端已断开或 SSE 已超时：上游调用已取消，不要继续往关闭的响应写数据
                 log.info("SSE 连接已结束，停止流式输出: {}", e.getMessage());
                 return;
             }
             // 完整异常只记日志，回传给客户端的必须是脱敏文案
-            log.error("流式调用失败", e);
-            sendError(emitter, session, ErrorCode.LLM_CALL_FAILED.getMessage(), traceId);
+            log.error("流式调用失败: conversationId={}", context.conversationId(), e);
+            sendError(emitter, streamSession, ErrorCode.LLM_CALL_FAILED.getMessage(), traceId);
             emitter.complete();
         } finally {
             if (heartbeat != null) {
@@ -124,20 +151,30 @@ public class TravelServiceImpl implements TravelService {
         }
     }
 
-    private ScheduledFuture<?> startHeartbeat(SseEmitter emitter, LlmClient.StreamSession session) {
+    private String toLlmRole(String role) {
+        if (ChatRole.USER.name().equals(role)) {
+            return "user";
+        }
+        if (ChatRole.ASSISTANT.name().equals(role)) {
+            return "assistant";
+        }
+        return role == null ? "user" : role.toLowerCase(Locale.ROOT);
+    }
+
+    private ScheduledFuture<?> startHeartbeat(SseEmitter emitter, LlmClient.StreamSession streamSession) {
         long heartbeatMs = llmProperties.getHeartbeatMs();
         if (heartbeatMs <= 0) {
             return null;
         }
         return sseHeartbeatScheduler.scheduleAtFixedRate(() -> {
-            if (session.isCancelled()) {
+            if (streamSession.isCancelled()) {
                 return;
             }
             try {
                 emitter.send(SseEmitter.event().comment("keep-alive"));
             } catch (Exception e) {
                 log.debug("SSE 心跳发送失败，客户端可能已断开: {}", e.getMessage());
-                session.cancel();
+                streamSession.cancel();
             }
         }, Duration.ofMillis(heartbeatMs));
     }
@@ -145,21 +182,21 @@ public class TravelServiceImpl implements TravelService {
     /**
      * 发送 SSE 错误事件。失败只记日志，不再向上抛，避免关闭响应时二次异常。
      */
-    private void sendError(SseEmitter emitter, LlmClient.StreamSession session, String message, String traceId) {
+    private void sendError(SseEmitter emitter, LlmClient.StreamSession streamSession, String message, String traceId) {
         try {
-            sendData(emitter, new StreamError().of(message, traceId), session);
+            sendData(emitter, new StreamError().of(message, traceId), streamSession);
         } catch (Exception e) {
             log.warn("发送 SSE 错误事件失败: {}", e.getMessage());
         }
     }
 
-    private void sendData(SseEmitter emitter, Object payload, LlmClient.StreamSession session) {
+    private void sendData(SseEmitter emitter, Object payload, LlmClient.StreamSession streamSession) {
         try {
             String json = objectMapper.writeValueAsString(payload);
             emitter.send(SseEmitter.event().data(json));
         } catch (Exception e) {
             // 写失败通常意味着客户端已断开 / SSE 已结束，取消上游调用
-            session.cancel();
+            streamSession.cancel();
             throw new RuntimeException("SSE 发送失败", e);
         }
     }

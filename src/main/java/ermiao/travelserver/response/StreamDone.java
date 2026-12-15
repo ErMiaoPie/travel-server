@@ -6,8 +6,10 @@ import lombok.Data;
 public class StreamDone {
     private String type = "done";
     private Boolean done = true;
+    private Long conversationId;
 
-    public StreamDone of() {
+    public StreamDone of(Long conversationId) {
+        this.conversationId = conversationId;
         return this;
     }
 }
