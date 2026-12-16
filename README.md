@@ -13,7 +13,7 @@
 | 鉴权 | Spring Security + JWT（jjwt） |
 | 前端 | Vue 3 + Vite（`travel-web/`） |
 | 部署 | nginx 静态托管前端 + 反向代理后端（`deploy/`） |
-| LLM | DeepSeek API（OkHttp 调用） |
+| LLM | DeepSeek API（OkHttp 调用，Resilience4j 重试/熔断） |
 
 ## 架构
 
@@ -84,7 +84,7 @@ cp application-example.yaml application-local.yaml
 CREATE DATABASE IF NOT EXISTS travel DEFAULT CHARACTER SET utf8mb4;
 ```
 
-首次启动时 Flyway 会自动执行 `src/main/resources/db/migration/V1__init.sql` 创建 `sys_user` 表。
+首次启动时 Flyway 会自动执行 `src/main/resources/db/migration/` 下的迁移脚本（V1~V7），依次创建用户、行程、对话、城市、足迹、LLM 调用日志等表。
 
 ### 3. 启动后端
 
@@ -124,7 +124,15 @@ npm run dev
 - `dev`：开发环境，业务包 DEBUG 日志、health 展示详情
 - `prod`：生产环境，数据库配置强制从环境变量读取，仅监听 `127.0.0.1`
 
-Redis 用于缓存城市列表 / 热门城市（默认 TTL 30 分钟，可通过 `city.cache-ttl` 调整）；Redis 不可用时接口会自动降级查数据库，不影响启动和访问。
+Redis 用于缓存城市列表 / 热门城市（默认 TTL 30 分钟，可通过 `city.cache-ttl` 调整）、每日 LLM 配额与接口限流；Redis 不可用时城市缓存和限流自动降级，配额改为统计 `llm_call_log` 当日记录数，不影响启动和访问。
+
+## LLM 用量与防护
+
+- **每日配额**：每个用户每天最多调用 LLM 3 次（`POST /api/travel/recommend` 与 `POST /api/travel/chat` 共用），通过 `llm.daily-quota` 调整（`<= 0` 表示不限制）。Redis Lua 原子计数按自然日（Asia/Shanghai）过期，超限返回 HTTP 429；会话校验失败、线程池拒绝等未发起 LLM 调用的请求会归还配额。
+- **接口限流**：`/api/**` 统一走 Redis + Lua 滑动窗口限流，默认单用户（未登录按 IP）每分钟 60 次，通过 `rate-limit.enabled` / `rate-limit.limit` / `rate-limit.window` 调整，超限返回 HTTP 429。
+- **调用日志**：每次 LLM 调用写入 `llm_call_log`（场景、模型、输入/输出 token 估算、耗时、成功状态、失败原因）。
+- **重试与熔断**：Resilience4j Retry 仅对非流式调用网络异常重试（`llm.max-retries`、`llm.retry-wait-duration`）；CircuitBreaker 保护流式与非流式调用（`llm.circuit-breaker.*`，默认 10 次窗口失败率 50% 熔断 30 秒）。客户端取消/SSE 超时不计入熔断失败。
+- **输入与场景防护**：`llm.max-input-chars` 限制单次请求总输入字符数（对话超长时从最旧消息开始裁剪上下文），`llm.allowed-scenes` 控制允许调用的场景白名单（默认 `RECOMMEND`、`CHAT`）。
 
 ## 接口
 

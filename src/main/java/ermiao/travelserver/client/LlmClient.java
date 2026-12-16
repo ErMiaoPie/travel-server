@@ -4,6 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ermiao.travelserver.config.LlmProperties;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.retry.Retry;
 import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -22,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 /**
@@ -39,11 +43,25 @@ public class LlmClient {
     private final OkHttpClient httpClient;
     private final ObjectMapper objectMapper;
     private final LlmProperties properties;
+    private final CircuitBreaker circuitBreaker;
+    private final Retry retry;
 
-    public LlmClient(OkHttpClient httpClient, ObjectMapper objectMapper, LlmProperties properties) {
+    public LlmClient(OkHttpClient httpClient, ObjectMapper objectMapper, LlmProperties properties,
+                     CircuitBreaker circuitBreaker, Retry retry) {
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
         this.properties = properties;
+        this.circuitBreaker = circuitBreaker;
+        this.retry = retry;
+    }
+
+    /**
+     * 客户端主动取消 / SSE 超时导致的流式调用中断。熔断器会忽略该异常，不计为上游失败。
+     */
+    public static class StreamCancelledException extends IOException {
+        public StreamCancelledException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     /**
@@ -89,22 +107,23 @@ public class LlmClient {
 
     /**
      * 非流式多轮调用：messages 按时间正序排列，已包含本轮用户消息。
+     * <p>
+     * 由 Resilience4j 的 Retry + CircuitBreaker 包裹：网络异常按配置重试，上游连续失败时熔断快速失败。
      */
     public String chat(String sysPrompt, List<LlmMessage> messages) {
         Request request = buildRequest(sysPrompt, messages, false);
-        int attempts = Math.max(0, properties.getMaxRetries()) + 1;
-        IOException lastError = null;
-        for (int attempt = 1; attempt <= attempts; attempt++) {
-            try {
-                return executeChat(request);
-            } catch (IOException e) {
-                lastError = e;
-                if (attempt < attempts) {
-                    log.warn("LLM 调用失败（第 {}/{} 次），准备重试: {}", attempt, attempts, e.getMessage());
-                }
-            }
+        // 熔断器包在重试外层：一次用户请求的多次重试只计为一次熔断统计
+        Callable<String> decorated = CircuitBreaker.decorateCallable(circuitBreaker,
+                Retry.decorateCallable(retry, () -> executeChat(request)));
+        try {
+            return decorated.call();
+        } catch (CallNotPermittedException e) {
+            log.warn("LLM 熔断器处于打开状态，快速失败");
+            throw new RuntimeException("AI 服务熔断中，请稍后重试", e);
+        } catch (Exception e) {
+            log.error("LLM 调用失败: {}", e.getMessage());
+            throw new RuntimeException("LLM 调用失败", e);
         }
-        throw new RuntimeException("LLM 调用失败，已尝试 " + attempts + " 次", lastError);
     }
 
     private String executeChat(Request request) throws IOException {
@@ -131,10 +150,28 @@ public class LlmClient {
     /**
      * 流式多轮调用：messages 按时间正序排列，已包含本轮用户消息。
      * 返回模型完整回复文本（供调用方落库），同时每段增量内容通过 onChunk 实时回调。
+     * <p>
+     * 流式请求不做自动重试，避免已经输出的内容重复；仍受熔断器保护。
      */
     public String chatStream(String sysPrompt, List<LlmMessage> messages,
                              Consumer<String> onChunk, StreamSession session) throws IOException {
         Request request = buildRequest(sysPrompt, messages, true);
+        Callable<String> decorated = CircuitBreaker.decorateCallable(circuitBreaker,
+                () -> doChatStream(request, onChunk, session));
+        try {
+            return decorated.call();
+        } catch (IOException e) {
+            throw e;
+        } catch (CallNotPermittedException e) {
+            log.warn("LLM 熔断器处于打开状态，拒绝流式调用");
+            throw new IOException("AI 服务熔断中，请稍后重试", e);
+        } catch (Exception e) {
+            throw new IOException("LLM 流式调用失败", e);
+        }
+    }
+
+    private String doChatStream(Request request, Consumer<String> onChunk, StreamSession session)
+            throws IOException {
         Call call = httpClient.newCall(request);
         if (session != null) {
             session.attach(call);
@@ -188,7 +225,7 @@ public class LlmClient {
             }
         } catch (IOException e) {
             if (session != null && session.isCancelled()) {
-                throw new IOException("流式调用已取消", e);
+                throw new StreamCancelledException("流式调用已取消", e);
             }
             throw e;
         } finally {

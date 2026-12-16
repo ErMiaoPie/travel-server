@@ -52,8 +52,31 @@ llm:
   connect-timeout-ms: 60000
   read-timeout-ms: 120000
   write-timeout-ms: 60000
-  # 非流式调用网络失败重试次数，0 表示不重试；流式调用不重试，避免重复输出
-  max-retries: 0
+  # 非流式调用网络失败重试次数（Resilience4j Retry），0 表示不重试；流式调用不重试，避免重复输出
+  max-retries: 2
+  retry-wait-duration: 500ms
+  # 每用户每日可调用 LLM 的总次数（行程生成 + 对话共用），<= 0 表示不限制
+  daily-quota: 3
+  # 单次 LLM 请求输入字符上限（系统提示词 + 上下文消息）
+  max-input-chars: 4000
+  # LLM 使用场景白名单，未列出的场景将被拒绝
+  allowed-scenes:
+    - RECOMMEND
+    - CHAT
+  # 熔断器（Resilience4j CircuitBreaker）
+  circuit-breaker:
+    sliding-window-size: 10
+    minimum-number-of-calls: 5
+    failure-rate-threshold: 50
+    wait-duration-in-open-state: 30s
+    permitted-number-of-calls-in-half-open-state: 2
+
+rate-limit:
+  # 接口限流（Redis + Lua 滑动窗口），Redis 不可用时降级放行
+  enabled: true
+  # 单个时间窗口内的最大请求数
+  limit: 60
+  window: 1m
 
 jwt:
   issuer: travel-server

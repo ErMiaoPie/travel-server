@@ -79,7 +79,8 @@
 - [ ] `spring-boot-starter-actuator`
 - [ ] `spring-boot-starter-test`
 - [ ] `testcontainers`（mysql / redis）
-- [ ] `[可选]` `mapstruct`、`resilience4j-spring-boot3`、`spring-boot-starter-aop`
+- [ ] `[可选]` `mapstruct`、`spring-boot-starter-aop`
+- [x] `resilience4j-circuitbreaker` + `resilience4j-retry`（LLM 重试与熔断）
 - [x] 清理冗余依赖（`jackson-databind`、重复的 `spring-boot-starter`）
 
 ### 包结构
@@ -185,11 +186,11 @@ ermiao.travelserver
 
 ### 6. LLM 用量与防护
 
-- [ ] 每用户每日次数/额度限制
-- [ ] 接口限流（Redis + Lua 或 Bucket4j）
-- [ ] 记录 token 消耗、耗时、成功率（`llm_call_log`）
-- [ ] 超时 / 重试 / 熔断（Resilience4j）
-- [ ] 输入长度上限 + 场景白名单
+- [x] 每用户每日次数/额度限制（默认每日 3 次，可配置 `llm.daily-quota`；Redis Lua 原子计数，Redis 不可用时降级按 `llm_call_log` 计数）
+- [x] 接口限流（Redis + Lua 滑动窗口，`rate-limit.*` 可配置，Redis 不可用时降级放行）
+- [x] 记录 token 消耗、耗时、成功率（`llm_call_log`，Flyway `V7__create_llm_call_log.sql`）
+- [x] 超时 / 重试 / 熔断（Resilience4j Retry + CircuitBreaker，超时由 OkHttp / SSE 配置控制）
+- [x] 输入长度上限 + 场景白名单（`llm.max-input-chars`、`llm.allowed-scenes`）
 - [ ] `[可选]` 用量统计看板
 
 ### 7. 管理端 `[可选，加分]`
