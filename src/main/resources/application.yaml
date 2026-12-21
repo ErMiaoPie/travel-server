@@ -10,7 +10,8 @@ spring:
     # 本地默认连接，环境变量可覆盖；prod profile 中强制要求显式提供
     url: "${DB_URL:jdbc:mysql://127.0.0.1:3306/travel?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}"
     username: "${DB_USERNAME:root}"
-    password: "${DB_PASSWORD:wt19961228}"
+    # 不在仓库中保存真实密码：本地填写在 application-local.yaml（已 gitignore），生产通过 DB_PASSWORD 环境变量注入
+    password: "${DB_PASSWORD:}"
   flyway:
     enabled: true
     # 库里已有表时也能平滑接入；baseline 设为 0，保证 V1 迁移仍会执行

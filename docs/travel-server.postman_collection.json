@@ -1,0 +1,483 @@
+{
+  "info": {
+    "_postman_id": "7f6b2f9e-6f1e-4f2a-9a8e-travelserver01",
+    "name": "travel-server API",
+    "description": "travel-server 接口集合。\n\n使用步骤：\n1. 在「认证」文件夹执行注册或登录，测试脚本会自动把 accessToken 写入集合变量 {{token}}。\n2. 把管理员账号的 token 粘贴到集合变量 {{adminToken}}（Postman Collection Variables 中设置）。\n3. 其余接口自动携带 Authorization: Bearer {{token}}；管理端文件夹使用 {{adminToken}}。\n\nbaseUrl 默认 http://localhost:8080（直连后端）；如果通过本机 nginx 访问，可改为 http://localhost:8088。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "认证",
+      "item": [
+        {
+          "name": "注册",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.accessToken) {",
+                  "  pm.collectionVariables.set('token', res.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"traveler01\",\n  \"password\": \"123456\",\n  \"nickname\": \"小野\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "用户名 4-20 位字母/数字/下划线，密码 6-32 位；注册成功直接返回 JWT。"
+          }
+        },
+        {
+          "name": "登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.accessToken) {",
+                  "  pm.collectionVariables.set('token', res.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"traveler01\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "登录成功返回 accessToken 与用户信息，测试脚本自动保存 token。"
+          }
+        }
+      ]
+    },
+    {
+      "name": "用户与个人中心",
+      "item": [
+        {
+          "name": "当前用户",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/me"
+          }
+        },
+        {
+          "name": "修改资料",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nickname\": \"环游小野\",\n  \"avatarUrl\": \"https://example.com/avatar.png\"\n}"
+            },
+            "url": "{{baseUrl}}/api/users/me"
+          }
+        },
+        {
+          "name": "个人统计",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/me/stats"
+          }
+        },
+        {
+          "name": "我的足迹列表",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/me/footprints"
+          }
+        },
+        {
+          "name": "足迹打卡",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cityId\": {{cityId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/users/me/footprints",
+            "description": "重复打卡同一城市幂等。cityId 可先执行「城市列表」自动获取。"
+          }
+        },
+        {
+          "name": "取消足迹",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/users/me/footprints/{{cityId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "城市",
+      "item": [
+        {
+          "name": "城市列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (Array.isArray(res.data) && res.data.length > 0) {",
+                  "  pm.collectionVariables.set('cityId', res.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cities",
+            "description": "返回启用中的城市，结果使用 Redis 缓存（travel:city:list:v1）。"
+          }
+        },
+        {
+          "name": "热门城市",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/cities/hot"
+          }
+        }
+      ]
+    },
+    {
+      "name": "行程",
+      "item": [
+        {
+          "name": "生成行程",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.id) {",
+                  "  pm.collectionVariables.set('planId', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"杭州\",\n  \"days\": 3,\n  \"budget\": 3000\n}"
+            },
+            "url": "{{baseUrl}}/api/travel/recommend",
+            "description": "调用 LLM 生成行程并落库，返回含 id 的行程详情（测试脚本自动保存为 planId）。每个普通用户每天 3 次配额（llm.daily-quota）。"
+          }
+        },
+        {
+          "name": "我的行程分页",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/travel/plans?page=1&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "travel", "plans"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "行程详情",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/travel/plans/{{planId}}"
+          }
+        },
+        {
+          "name": "删除行程",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/travel/plans/{{planId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI 对话",
+      "item": [
+        {
+          "name": "SSE 流式对话（新会话）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const text = pm.response.text();",
+                  "const m = text.match(/\"conversationId\":(\\d+)/);",
+                  "if (m) { pm.collectionVariables.set('sessionId', m[1]); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"帮我规划一个杭州三日游\"\n}"
+            },
+            "url": "{{baseUrl}}/api/travel/chat",
+            "description": "返回 text/event-stream：session / chunk / done / error 事件。Postman 会等待流结束后展示完整响应。"
+          }
+        },
+        {
+          "name": "SSE 流式对话（续聊）",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "text/event-stream" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"第二天有什么美食推荐？\",\n  \"conversationId\": {{sessionId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/travel/chat"
+          }
+        },
+        {
+          "name": "会话列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "const records = res.data && res.data.records;",
+                  "if (Array.isArray(records) && records.length > 0) {",
+                  "  pm.collectionVariables.set('sessionId', records[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/sessions?page=1&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "chat", "sessions"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "会话历史消息",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/chat/sessions/{{sessionId}}/messages"
+          }
+        },
+        {
+          "name": "删除会话",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/chat/sessions/{{sessionId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "管理端（需 ADMIN）",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+      },
+      "item": [
+        {
+          "name": "数据看板",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/dashboard"
+          }
+        },
+        {
+          "name": "用户分页",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users?page=1&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "users"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "keyword", "value": "", "disabled": true },
+                { "key": "role", "value": "USER", "disabled": true },
+                { "key": "status", "value": "ACTIVE", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "修改用户状态",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DISABLED\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{userId}}/status",
+            "description": "不能禁用当前登录管理员，且至少保留一个启用中的管理员。"
+          }
+        },
+        {
+          "name": "修改用户角色",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{userId}}/role"
+          }
+        },
+        {
+          "name": "全部行程分页",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/plans?page=1&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "plans"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "keyword", "value": "", "disabled": true },
+                { "key": "userId", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "行程详情（管理端）",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/plans/{{planId}}"
+          }
+        },
+        {
+          "name": "删除行程（管理端）",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/plans/{{planId}}"
+          }
+        },
+        {
+          "name": "城市分页（含停用）",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/cities?page=1&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "cities"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "10" },
+                { "key": "keyword", "value": "", "disabled": true },
+                { "key": "status", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "新增城市",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.id) {",
+                  "  pm.collectionVariables.set('adminCityId', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"苏州\",\n  \"province\": \"江苏省\",\n  \"coverUrl\": \"https://example.com/suzhou.png\",\n  \"hot\": false,\n  \"description\": \"园林与水乡之城\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/cities"
+          }
+        },
+        {
+          "name": "修改城市",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"苏州\",\n  \"hot\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/cities/{{adminCityId}}"
+          }
+        },
+        {
+          "name": "删除城市",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/admin/cities/{{adminCityId}}"
+          }
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "cityId", "value": "1" },
+    { "key": "planId", "value": "1" },
+    { "key": "sessionId", "value": "1" },
+    { "key": "userId", "value": "2" },
+    { "key": "adminCityId", "value": "1" }
+  ]
+}

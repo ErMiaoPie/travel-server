@@ -34,6 +34,16 @@
                           DeepSeek API
 ```
 
+## 功能截图
+
+| 登录 | 首页 | AI 流式对话 |
+|---|---|---|
+| <img src="docs/screenshots/login.png" width="240" /> | <img src="docs/screenshots/home.png" width="240" /> | <img src="docs/screenshots/chat.png" width="240" /> |
+| 我的行程 | 我的（个人中心） | 管理端数据看板 |
+| <img src="docs/screenshots/plans.png" width="240" /> | <img src="docs/screenshots/profile.png" width="240" /> | <img src="docs/screenshots/admin-dashboard.png" width="360" /> |
+
+更多截图见 [docs/screenshots](docs/screenshots)。
+
 ## 目录结构
 
 ```text
@@ -55,12 +65,16 @@ travel-server/
 │   ├── application.yaml        # 公共配置
 │   ├── application-dev.yaml    # 开发环境
 │   ├── application-prod.yaml   # 生产环境
-│   ├── db/migration/           # Flyway 迁移脚本（V1__init.sql）
+│   ├── db/migration/           # Flyway 迁移脚本（V1~V7）
 │   ├── prompts/                # LLM 提示词模板
 │   └── logback-spring.xml      # 控制台 + 滚动文件日志
+├── src/test/java/       # 单元测试 / MockMvc / SSE 异步测试（211 个用例）
 ├── travel-web/          # Vue 3 + Vite 前端
-├── deploy/              # nginx 分离部署配置与说明
+├── deploy/              # nginx 分离部署配置与完整部署说明
+├── docs/                # 功能截图、OpenAPI 导出、Postman 集合、简历项目描述
 ├── application-example.yaml  # 本地配置模板
+├── application-local.yaml    # 本地密钥配置（gitignore，不提交）
+├── .env.example         # 生产环境变量模板
 └── TODO.md              # 改造计划与进度
 ```
 
@@ -123,6 +137,8 @@ npm run dev
 - `local`（默认）：个人本地开发，密钥/数据库密码放在根目录 `application-local.yaml`（已 gitignore）
 - `dev`：开发环境，业务包 DEBUG 日志、health 展示详情
 - `prod`：生产环境，数据库配置强制从环境变量读取，仅监听 `127.0.0.1`
+
+生产环境变量模板见根目录 [`.env.example`](.env.example)：复制为 `.env` 后填写真实值即可（`.env` 已被 gitignore 忽略）。
 
 Redis 用于缓存城市列表 / 热门城市（默认 TTL 30 分钟，可通过 `city.cache-ttl` 调整）、每日 LLM 配额与接口限流；Redis 不可用时城市缓存和限流自动降级，配额改为统计 `llm_call_log` 当日记录数，不影响启动和访问。
 
@@ -271,6 +287,9 @@ curl $BASE/api/admin/dashboard -H "Authorization: Bearer $ADMIN_TOKEN"
 
 - Swagger UI：<http://127.0.0.1:8080/swagger-ui/index.html>
 - OpenAPI JSON：<http://127.0.0.1:8080/v3/api-docs>
+- 静态导出：[docs/openapi.json](docs/openapi.json)
+- Postman 集合：[docs/travel-server.postman_collection.json](docs/travel-server.postman_collection.json)
+  （导入 Postman 后先执行「登录」，脚本会自动保存 token；管理端接口需在集合变量中填 `adminToken`）
 
 `prod` profile 下默认关闭（`springdoc.api-docs.enabled=false`），避免生产环境暴露接口结构。
 
@@ -280,9 +299,41 @@ curl $BASE/api/admin/dashboard -H "Authorization: Bearer $ADMIN_TOKEN"
 - 每个请求自动生成 `traceId`（或复用请求头 `X-Trace-Id`），写入 MDC 并随响应头返回
 - 请求日志格式：`method path -> status (cost ms)`
 
+## 测试
+
+```bash
+./mvnw test                                  # 全量测试 + 生成 JaCoCo 覆盖率报告
+./mvnw test -Dtest=TravelServiceImplTest     # 只跑某个测试类
+```
+
+- 共 **211 个测试用例**（JUnit 5 + Mockito + AssertJ + MockMvc），全部通过
+- Service 层单测：业务逻辑、异常分支、Redis 降级、SSE 对话流式/取消/线程池拒绝
+- Controller 层 MockMvc：参数校验、统一异常、JWT 鉴权 401/403、限流 429
+- SSE 接口异步测试：`asyncStarted` + `asyncDispatch` 校验事件流
+- JaCoCo 覆盖率：行覆盖 **83.2%**、分支覆盖 72.1%（service 96.4% / controller 97.9% / security 99.0% / filter 100%）
+- 报告位置：`target/site/jacoco/index.html`
+- 说明：未引入 Testcontainers 集成测试（避免依赖 Docker），核心逻辑已由单测 + MockMvc 覆盖
+
 ## 部署
 
-nginx 分离部署（前端静态托管 + `/api` 反代，SSE 关闭缓冲）见 [deploy/README.md](deploy/README.md)。
+采用 nginx 分离部署（前端静态托管 + `/api` 反向代理，SSE 关闭缓冲），已在本机完成部署验证
+（`http://localhost:8088` → nginx → 后端 8080）。完整步骤、Windows 本机 nginx 配置、Linux 服务器
+systemd 部署及常见问题见 [deploy/README.md](deploy/README.md)。
+
+本机部署核心流程：
+
+1. 构建前端：`cd travel-web && npm ci && npm run build`，产物在 `travel-web/dist/`
+2. 打包后端：`./mvnw clean package -DskipTests`，产物在 `target/travel-server-0.0.1-SNAPSHOT.jar`
+3. 在项目根目录启动后端：`java -jar target/travel-server-0.0.1-SNAPSHOT.jar`（默认 local profile 读取 `application-local.yaml`）
+4. nginx 托管 `dist/` 并把 `/api/` 反向代理到 `127.0.0.1:8080`（注意 `proxy_set_header Host $http_host` 保留端口，避免非 80 端口触发 CORS 403）
+5. 浏览器访问 `http://localhost:8088`；健康检查直接访问 `http://127.0.0.1:8080/actuator/health`
+
+## 项目文档
+
+- [deploy/README.md](deploy/README.md)：本机 Windows / Linux 服务器部署指南
+- [docs/openapi.json](docs/openapi.json)：OpenAPI 3.1 接口定义导出
+- [docs/travel-server.postman_collection.json](docs/travel-server.postman_collection.json)：Postman 接口集合
+- [TODO.md](TODO.md)：改造计划与完成进度
 
 ## 开发计划
 

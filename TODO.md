@@ -8,7 +8,7 @@
 
 ---
 
-## 现状盘点
+## 改造前现状盘点（历史记录）
 
 - Spring Boot 3.5.16 / Java 17 / Maven（ORM: MyBatis-Plus，鉴权: JWT，部署: nginx 分离）
 - 3 个接口：`GET /api/travel/hello`、`POST /api/travel/recommend`、`POST /api/travel/chat`（SSE）
@@ -43,7 +43,7 @@
 ### Git 与工程
 
 - [x] `git init`（已初始化，默认分支 `main`）
-- [ ] 完成首次提交（由本人执行）
+- [x] 完成首次提交（已提交，当前分支 `main`）
 - [x] 补充 `.gitignore`：`.env`、`application-local.yaml`、`logs/`、`node_modules/`、`dist/`
 - [x] README 重写：项目简介、架构图、启动步骤、环境变量说明（先占位，P3 再完善）
 - [x] 删除 `/api/travel/hello` 测试接口（`TravelController.java:20-23`）
@@ -75,10 +75,10 @@
 - [x] `spring-boot-starter-data-redis`
 - [x] `spring-boot-starter-security`
 - [x] `jjwt-api` / `jjwt-impl` / `jjwt-jackson`
-- [ ] `springdoc-openapi-starter-webmvc-ui`
-- [ ] `spring-boot-starter-actuator`
-- [ ] `spring-boot-starter-test`
-- [ ] `testcontainers`（mysql / redis）
+- [x] `springdoc-openapi-starter-webmvc-ui`
+- [x] `spring-boot-starter-actuator`
+- [x] `spring-boot-starter-test` + `spring-security-test`
+- [ ] 集成测试：Testcontainers（mysql / redis）—— 跳过（不安装 Docker）
 - [ ] `[可选]` `mapstruct`、`spring-boot-starter-aop`
 - [x] `resilience4j-circuitbreaker` + `resilience4j-retry`（LLM 重试与熔断）
 - [x] 清理冗余依赖（`jackson-databind`、重复的 `spring-boot-starter`）
@@ -127,10 +127,10 @@ ermiao.travelserver
   - [x] 预算 `Double` → `BigDecimal`，贯穿 Controller / Service / PromptLoader
 - [x] `request/ChatRequest.java`：`@NotBlank` + `@Size(max = 200)`，限制超长 prompt
 - [x] `response/TravelRecommend.java`：去掉 `success/error/response`，只保留 AI 返回结构；金额字段统一为 `BigDecimal`，解析后校验 `dailyItinerary`
-- [ ] `controller/TravelController.java`：按资源拆分（Auth / Plan / Chat / City）
+- [x] `controller/TravelController.java`：按资源拆分（Auth / Plan / Chat / City / 管理端）
   - [x] 已拆出 `RecommendController` / `ChatController`（保持 `/api/travel/*` 路径）
-  - [x] `AuthController` 已补充；`CityController` 随 P2-4 补充
-- [ ] `TravelServerApplication.java`：按需加注解（当前无需改动；`@ConfigurationPropertiesScan` 已有，引入 mapper / job 后再加 `@MapperScan` / `@EnableScheduling`；未使用 `@Async`，不需要 `@EnableAsync`）
+  - [x] `AuthController` / `CityController` / `FootprintController` / 管理端 Controller 均已补充
+- [x] `TravelServerApplication.java`：已加 `@MapperScan`；`@ConfigurationPropertiesScan` 已有；未使用定时任务 / `@Async`，无需额外注解
 - [x] 统一 SSE 事件模型（chunk / done / error 均带 `type` 字段；error 附带 `traceId`）
 - [x] 统一分页参数与返回结构（`page` / `size` / `total` / `records`）
 
@@ -191,7 +191,7 @@ ermiao.travelserver
 - [x] 记录 token 消耗、耗时、成功率（`llm_call_log`，Flyway `V7__create_llm_call_log.sql`）
 - [x] 超时 / 重试 / 熔断（Resilience4j Retry + CircuitBreaker，超时由 OkHttp / SSE 配置控制）
 - [x] 输入长度上限 + 场景白名单（`llm.max-input-chars`、`llm.allowed-scenes`）
-- [ ] `[可选]` 用量统计看板
+- [x] `[可选]` 用量统计看板（管理端 `/api/admin/dashboard`：调用次数、成功率、token 消耗）
 
 ### 7. 管理端 `[可选，加分]`
 
@@ -252,28 +252,29 @@ POST   /api/travel/chat           # SSE（可选 conversationId）
 
 ## P3 · 测试、部署与文档
 
-### 测试（目前完全没有，简历项目的大扣分项）
+### 测试
 
-- [ ] Service 层单测（Mockito 模拟 mapper / LlmClient）
-- [ ] Controller 层 MockMvc（参数校验、异常处理、鉴权）
-- [ ] 集成测试：Testcontainers（MySQL / Redis）
-- [ ] SSE 接口异步测试
-- [ ] JaCoCo 覆盖率报告
-- [ ] `[可选]` 核心模块覆盖率目标 60%+
+- [x] Service 层单测（Mockito 模拟 mapper / LlmClient）
+- [x] Controller 层 MockMvc（参数校验、异常处理、鉴权）
+- [ ] 集成测试：Testcontainers（MySQL / Redis）— **跳过**：不安装 Docker，改用 211 个单元测试 + MockMvc 测试覆盖核心逻辑
+- [x] SSE 接口异步测试
+- [x] JaCoCo 覆盖率报告（`target/site/jacoco/index.html`）
+- [x] `[可选]` 核心模块覆盖率目标 60%+（service 96.4% / controller 97.9% / security 99.0% / filter 100%，整体行覆盖 83.2%）
 
 ### 部署
 
-- [ ] Dockerfile（多阶段构建）
-- [ ] `docker-compose.yml`：mysql、redis、app
-- [ ] `.env.example`
-- [ ] `[可选]` nginx 托管前端
+- [ ] Dockerfile（多阶段构建）— 跳过：本机不使用 Docker，采用 nginx 分离部署
+- [ ] `docker-compose.yml`：mysql、redis、app — 跳过（同上）
+- [x] `.env.example`（根目录，生产环境变量模板）
+- [x] `[可选]` nginx 托管前端：本机 Windows nginx 分离部署验证通过（`http://localhost:8088` → 后端 8080），并修复非 80 端口 `Host $http_host` 导致的 CORS 403
+- [x] 部署文档完善：`deploy/README.md` 补充 Windows 本机部署完整步骤、环境变量表、systemd、更新回滚与常见问题
 - [ ] `[可选]` GitHub Actions：`mvn verify` + 前端 build
 
 ### 文档
 
-- [ ] README：架构图、功能截图、接口列表、启动步骤、环境变量说明
-- [ ] OpenAPI 页面 / Postman collection
-- [ ] `[可选]` 简历用项目描述（业务背景、技术栈、亮点、难点）
+- [x] README：架构图、功能截图（`docs/screenshots/`）、接口列表、启动步骤、环境变量说明、测试与部署说明
+- [x] OpenAPI 页面 / Postman collection（Swagger UI 已接入；静态导出 `docs/openapi.json`；Postman 集合 `docs/travel-server.postman_collection.json`）
+- [x] `[可选]` 简历用项目描述（`docs/resume-project-description.txt`：业务背景、技术栈、亮点难点、量化结果、简历写法）
 
 ---
 
@@ -294,16 +295,17 @@ POST   /api/travel/chat           # SSE（可选 conversationId）
 
 ## 验收清单（全部完成后应具备）
 
-- [ ] 有用户体系：注册、登录、JWT 鉴权、数据隔离
-- [ ] 有完整的数据持久化与查询：行程、对话、城市
-- [ ] 有数据库版本管理（Flyway）与索引设计
-- [ ] 有 Redis 缓存与接口限流
-- [ ] 有统一异常体系、错误码、traceId 日志
-- [ ] 有 API 文档，可在线调试
-- [ ] 有单元测试 + 集成测试
-- [ ] 有 Docker 一键启动
-- [ ] README 能让人 10 分钟内跑起来
-- [ ] DeepSeek key 不在代码/仓库中
+- [x] 有用户体系：注册、登录、JWT 鉴权、数据隔离
+- [x] 有完整的数据持久化与查询：行程、对话、城市
+- [x] 有数据库版本管理（Flyway）与索引设计
+- [x] 有 Redis 缓存与接口限流
+- [x] 有统一异常体系、错误码、traceId 日志
+- [x] 有 API 文档，可在线调试
+- [x] 有单元测试 + MockMvc 安全测试（211 个用例，行覆盖 83.2%；Testcontainers 集成测试因不使用 Docker 跳过）
+- [ ] 有 Docker 一键启动（跳过：不使用 Docker，改为本机 nginx 分离部署）
+- [x] 有 nginx 分离部署配置与说明，并完成本机部署验证
+- [x] README 能让人 10 分钟内跑起来
+- [x] DeepSeek key 不在代码/仓库中
 
 ---
 
