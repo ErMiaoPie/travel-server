@@ -18,4 +18,9 @@ public interface CityService {
      * 查询启用中的热门城市（按 ID 升序）。
      */
     List<CityResponse> listHotCities();
+
+    /**
+     * 清除城市列表 / 热门城市缓存（管理端增删改后调用）。
+     */
+    void evictCache();
 }

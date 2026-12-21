@@ -48,6 +48,16 @@ public class CityServiceImpl implements CityService {
         }, this::loadHotCities);
     }
 
+    @Override
+    public void evictCache() {
+        try {
+            stringRedisTemplate.delete(List.of(CITY_LIST_CACHE_KEY, CITY_HOT_CACHE_KEY));
+        } catch (Exception e) {
+            log.warn("清理城市缓存失败: key={},{} reason={}",
+                    CITY_LIST_CACHE_KEY, CITY_HOT_CACHE_KEY, e.getMessage());
+        }
+    }
+
     private List<CityResponse> loadActiveCities() {
         return cityMapper.selectList(Wrappers.<City>lambdaQuery()
                         .eq(City::getStatus, CityStatus.ACTIVE.name())

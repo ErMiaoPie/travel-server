@@ -38,6 +38,7 @@ const footprintSavingId = ref(null)
 const displayName = computed(
   () => authState.user?.nickname || authState.user?.username || '旅行者',
 )
+const isAdmin = computed(() => authState.user?.role === 'ADMIN')
 const avatarText = computed(() => Array.from(displayName.value.trim())[0] || '旅')
 const profileId = computed(() => {
   const id = authState.user?.id
@@ -260,6 +261,19 @@ onBeforeUnmount(() => {
         <span class="menu-icon"><AppIcon :name="item.icon" :size="17" /></span>
         <span class="menu-label">{{ item.label }}</span>
         <span v-if="item.extra" class="menu-extra">{{ item.extra }}</span>
+        <AppIcon name="chevron-right" :size="16" class="menu-arrow" />
+      </button>
+    </section>
+
+    <section v-if="isAdmin" class="profile-card menu-card">
+      <button
+        class="menu-row"
+        type="button"
+        @click="router.push({ name: 'admin-dashboard' })"
+      >
+        <span class="menu-icon admin-menu-icon"><AppIcon name="shield" :size="17" /></span>
+        <span class="menu-label">管理后台</span>
+        <span class="menu-extra">ADMIN</span>
         <AppIcon name="chevron-right" :size="16" class="menu-arrow" />
       </button>
     </section>
@@ -631,6 +645,11 @@ onBeforeUnmount(() => {
   place-items: center;
   background: var(--surface-soft);
   color: var(--ink-2);
+}
+
+.admin-menu-icon {
+  background: var(--brand-soft);
+  color: var(--brand-deep);
 }
 
 .menu-label {

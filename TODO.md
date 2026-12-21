@@ -195,11 +195,12 @@ ermiao.travelserver
 
 ### 7. 管理端 `[可选，加分]`
 
-- [ ] 用户管理（禁用/启用、角色调整）
-- [ ] 行程管理
-- [ ] 城市管理（CRUD）
-- [ ] 数据看板（今日生成数、热门城市、token 消耗）
-- [ ] Spring Security RBAC（ADMIN）
+- [x] 用户管理（禁用/启用、角色调整）
+- [x] 行程管理（全部行程分页/详情/删除）
+- [x] 城市管理（CRUD，变更后清理城市缓存）
+- [x] 数据看板（今日生成数、热门城市、token 消耗、调用成功率）
+- [x] Spring Security RBAC（`/api/admin/**` 需要 ADMIN；JWT 过滤器按数据库实时角色/状态校验）
+- [x] 管理员账号的 LLM 使用量不受 `llm.daily-quota` 配置限制（仍记录 `llm_call_log`）
 
 ---
 
@@ -286,6 +287,7 @@ POST   /api/travel/chat           # SSE（可选 conversationId）
 - [x] 详情页改为按 id 查询
 - [x] 新增「我的行程」列表页（分页、删除）
 - [x] 对话页支持 `conversationId` 与历史记录
+- [x] 管理端页面：看板 / 用户 / 城市 / 行程（`/admin`，入口在「我的」页仅 ADMIN 可见）
 - [x] 部署方式确定：nginx 分离部署
 
 ---

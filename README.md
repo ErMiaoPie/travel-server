@@ -128,7 +128,7 @@ Redis 用于缓存城市列表 / 热门城市（默认 TTL 30 分钟，可通过
 
 ## LLM 用量与防护
 
-- **每日配额**：每个用户每天最多调用 LLM 3 次（`POST /api/travel/recommend` 与 `POST /api/travel/chat` 共用），通过 `llm.daily-quota` 调整（`<= 0` 表示不限制）。Redis Lua 原子计数按自然日（Asia/Shanghai）过期，超限返回 HTTP 429；会话校验失败、线程池拒绝等未发起 LLM 调用的请求会归还配额。
+- **每日配额**：每个用户每天最多调用 LLM 3 次（`POST /api/travel/recommend` 与 `POST /api/travel/chat` 共用），通过 `llm.daily-quota` 调整（`<= 0` 表示不限制）。Redis Lua 原子计数按自然日（Asia/Shanghai）过期，超限返回 HTTP 429；会话校验失败、线程池拒绝等未发起 LLM 调用的请求会归还配额。**管理员账号（`role = ADMIN`）不受该配置限制**，调用仍正常写入 `llm_call_log`（接口限流、输入长度上限与场景白名单仍生效）。
 - **接口限流**：`/api/**` 统一走 Redis + Lua 滑动窗口限流，默认单用户（未登录按 IP）每分钟 60 次，通过 `rate-limit.enabled` / `rate-limit.limit` / `rate-limit.window` 调整，超限返回 HTTP 429。
 - **调用日志**：每次 LLM 调用写入 `llm_call_log`（场景、模型、输入/输出 token 估算、耗时、成功状态、失败原因）。
 - **重试与熔断**：Resilience4j Retry 仅对非流式调用网络异常重试（`llm.max-retries`、`llm.retry-wait-duration`）；CircuitBreaker 保护流式与非流式调用（`llm.circuit-breaker.*`，默认 10 次窗口失败率 50% 熔断 30 秒）。客户端取消/SSE 超时不计入熔断失败。
@@ -156,10 +156,40 @@ Redis 用于缓存城市列表 / 热门城市（默认 TTL 30 分钟，可通过
 | GET | `/api/travel/plans?page=&size=` | 分页查询我的行程（需登录） |
 | GET | `/api/travel/plans/{id}` | 行程详情（需登录） |
 | DELETE | `/api/travel/plans/{id}` | 删除行程，逻辑删除（需登录） |
+| GET | `/api/admin/users?page=&size=&keyword=&role=&status=` | 管理端用户分页（需 ADMIN） |
+| PUT | `/api/admin/users/{id}/status` | 管理端启用/禁用用户（需 ADMIN） |
+| PUT | `/api/admin/users/{id}/role` | 管理端调整用户角色（需 ADMIN） |
+| GET | `/api/admin/plans?page=&size=&keyword=&userId=` | 管理端全部行程分页（需 ADMIN） |
+| GET | `/api/admin/plans/{id}` | 管理端行程详情（需 ADMIN） |
+| DELETE | `/api/admin/plans/{id}` | 管理端删除任意行程（需 ADMIN） |
+| GET | `/api/admin/cities?page=&size=&keyword=&status=` | 管理端城市分页（需 ADMIN） |
+| POST | `/api/admin/cities` | 管理端新增城市（需 ADMIN） |
+| PUT | `/api/admin/cities/{id}` | 管理端修改城市（需 ADMIN） |
+| DELETE | `/api/admin/cities/{id}` | 管理端删除城市（需 ADMIN） |
+| GET | `/api/admin/dashboard` | 管理端数据看板（需 ADMIN） |
 | GET | `/actuator/health` | 健康检查 |
 | GET | `/actuator/info` | 应用信息 |
 
-除注册 / 登录外，`/api/**` 均需携带 `Authorization: Bearer <token>`，未登录返回统一 JSON 401。
+除注册 / 登录外，`/api/**` 均需携带 `Authorization: Bearer <token>`，未登录返回统一 JSON 401；`/api/admin/**` 还需用户角色为 `ADMIN`，普通用户访问返回 403。
+
+### 管理端与管理员账号
+
+管理端没有开放注册，先注册一个普通账号，再将其提升为管理员：
+
+```sql
+-- 先调用 POST /api/auth/register 注册账号，再执行：
+UPDATE sys_user SET role = 'ADMIN' WHERE username = 'your_admin';
+```
+
+JWT 过滤器每次请求都会以数据库中的实时角色和状态为准，所以角色调整或禁用会立即生效（无需等待旧 token 过期）。管理端支持：
+
+- 用户管理：分页筛选、启用/禁用、角色调整；不能禁用或降级当前登录管理员，且至少保留一个启用中的管理员
+- 行程管理：查看全部用户行程、详情、逻辑删除
+- 城市管理：分页查询（含停用城市）、新增、修改、删除，变更后自动清理 `travel:city:list:v1` / `travel:city:hot:v1` 缓存
+- 数据看板：用户数、今日生成行程数、热门城市 TOP5（按行程生成量）、今日/累计 LLM 调用次数、成功率、token 消耗
+- 管理员账号调用 LLM 不受 `llm.daily-quota` 限制，但仍记录 `llm_call_log` 并计入看板统计
+
+前端管理端页面位于 `/admin`（看板 / 用户 / 城市 / 行程四个页签）：管理员登录后在「我的」页可见「管理后台」入口，路由守卫会校验当前用户角色为 `ADMIN`；直接访问 `/admin` 时非管理员会被跳回首页。
 
 请求示例：
 
@@ -213,6 +243,24 @@ curl -X DELETE $BASE/api/users/me/footprints/1 -H "Authorization: Bearer $TOKEN"
 # 6. 城市基础数据
 curl $BASE/api/cities -H "Authorization: Bearer $TOKEN"
 curl $BASE/api/cities/hot -H "Authorization: Bearer $TOKEN"
+
+# 7. 管理端（需要 ADMIN 账号的 token）
+ADMIN_TOKEN=... # 管理员登录后得到的 token
+curl "$BASE/api/admin/users?page=1&size=10" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X PUT $BASE/api/admin/users/2/status \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -d '{"status":"DISABLED"}'
+curl -X PUT $BASE/api/admin/users/2/role \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -d '{"role":"ADMIN"}'
+curl "$BASE/api/admin/plans?page=1&size=10&keyword=杭州" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl $BASE/api/admin/plans/1 -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X DELETE $BASE/api/admin/plans/1 -H "Authorization: Bearer $ADMIN_TOKEN"
+curl "$BASE/api/admin/cities?page=1&size=10" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -X POST $BASE/api/admin/cities -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -d '{"name":"Suzhou","province":"Jiangsu","hot":false,"description":"Garden city"}'
+curl $BASE/api/admin/dashboard -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
 > Windows Git Bash 下 curl 直接传中文可能因终端编码变成非 UTF-8，导致 400「请求体格式错误」。可把请求体保存为 UTF-8 JSON 文件后用 `--data-binary @body.json`，或改用 PowerShell / IDEA HTTP Client。

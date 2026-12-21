@@ -11,6 +11,7 @@ import ermiao.travelserver.common.ErrorCode;
 import ermiao.travelserver.common.LlmScene;
 import ermiao.travelserver.common.TokenEstimator;
 import ermiao.travelserver.common.TraceConstants;
+import ermiao.travelserver.common.UserRole;
 import ermiao.travelserver.common.UserStatus;
 import ermiao.travelserver.config.LlmProperties;
 import ermiao.travelserver.entity.ChatMessage;
@@ -66,12 +67,15 @@ public class TravelServiceImpl implements TravelService {
 
     @Override
     public TravelPlanDetailResponse recommend(Long userId, String city, Integer days, BigDecimal budget) {
-        requireActiveUser(userId);
+        SysUser user = requireActiveUser(userId);
+        boolean quotaApplies = quotaAppliesTo(user);
         llmGuard.checkScene(LlmScene.RECOMMEND);
 
         String prompt = promptLoader.travelPlanPrompt(city, budget, days);
         llmGuard.checkInputLength(prompt.length());
-        llmQuotaService.acquire(userId);
+        if (quotaApplies) {
+            llmQuotaService.acquire(userId);
+        }
 
         int promptTokens = TokenEstimator.estimate(prompt);
         long startedAt = System.currentTimeMillis();
@@ -101,11 +105,14 @@ public class TravelServiceImpl implements TravelService {
 
     @Override
     public SseEmitter chat(Long userId, Long conversationId, String message) {
-        requireActiveUser(userId);
+        SysUser user = requireActiveUser(userId);
+        boolean quotaApplies = quotaAppliesTo(user);
         llmGuard.checkScene(LlmScene.CHAT);
         String sysPrompt = promptLoader.chatSystemPrompt();
         llmGuard.checkInputLength(sysPrompt.length() + message.length());
-        llmQuotaService.acquire(userId);
+        if (quotaApplies) {
+            llmQuotaService.acquire(userId);
+        }
 
         ChatHistoryService.ChatContext context;
         List<LlmMessage> llmMessages;
@@ -116,7 +123,9 @@ public class TravelServiceImpl implements TravelService {
             llmMessages = buildChatMessages(sysPrompt, context.messages());
         } catch (RuntimeException e) {
             // 尚未真正发起 LLM 调用，归还本次配额
-            llmQuotaService.release(userId);
+            if (quotaApplies) {
+                llmQuotaService.release(userId);
+            }
             throw e;
         }
 
@@ -139,7 +148,9 @@ public class TravelServiceImpl implements TravelService {
                     sysPrompt, llmMessages, userId, traceId));
         } catch (TaskRejectedException e) {
             // 线程池已满或正在关闭：未发起 LLM 调用，归还配额并以脱敏错误事件结束
-            llmQuotaService.release(userId);
+            if (quotaApplies) {
+                llmQuotaService.release(userId);
+            }
             log.warn("LLM 流式线程池拒绝任务, traceId={}", traceId);
             sendError(emitter, streamSession, ErrorCode.SERVICE_BUSY.getMessage(), traceId);
             emitter.complete();
@@ -321,5 +332,12 @@ public class TravelServiceImpl implements TravelService {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
         }
         return user;
+    }
+
+    /**
+     * 管理员账号的 LLM 使用量不受 llm.daily-quota 配置限制，调用仍正常记录 llm_call_log。
+     */
+    private boolean quotaAppliesTo(SysUser user) {
+        return !UserRole.ADMIN.name().equals(user.getRole());
     }
 }

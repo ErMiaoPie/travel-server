@@ -1,5 +1,8 @@
 package ermiao.travelserver.security;
 
+import ermiao.travelserver.common.UserStatus;
+import ermiao.travelserver.entity.SysUser;
+import ermiao.travelserver.mapper.SysUserMapper;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -25,6 +28,9 @@ import java.util.List;
  * <p>
  * token 缺失或非法时不直接返回 401，而是交给 SecurityConfig 的 EntryPoint 按接口是否需要登录统一处理：
  * 公开接口（登录/注册）即使携带过期 token 也能正常访问。
+ * <p>
+ * 解析出 userId 后会再查一次数据库，确认用户仍存在且处于启用状态，并以数据库中的角色为准：
+ * 管理员禁用/降级用户后，旧 token 立即失效或失去管理端权限。
  */
 @Component
 @RequiredArgsConstructor
@@ -34,6 +40,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final SysUserMapper userMapper;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -41,12 +48,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = resolveToken(request);
         if (StringUtils.hasText(token)) {
             try {
-                LoginUser loginUser = jwtService.parseToken(token);
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        loginUser, null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + loginUser.role())));
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                LoginUser tokenUser = jwtService.parseToken(token);
+                SysUser user = userMapper.selectById(tokenUser.id());
+                if (user == null || !UserStatus.ACTIVE.name().equals(user.getStatus())) {
+                    SecurityContextHolder.clearContext();
+                } else {
+                    LoginUser loginUser = new LoginUser(user.getId(), user.getUsername(), user.getRole());
+                    UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                            loginUser, null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + loginUser.role())));
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
             } catch (JwtException | IllegalArgumentException e) {
                 log.debug("JWT 校验失败: {}", e.getMessage());
                 SecurityContextHolder.clearContext();
